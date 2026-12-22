@@ -1,5 +1,6 @@
 from contextlib import closing
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from pathlib import Path
 import sqlite3
@@ -12,6 +13,15 @@ from native_play import render_game
 
 
 DATABASE = Path(__file__).with_name("poker_stats.db")
+MALAYSIA_TIME = ZoneInfo("Asia/Kuala_Lumpur")
+
+
+def malaysia_now():
+    return datetime.now(MALAYSIA_TIME)
+
+
+def malaysia_today():
+    return malaysia_now().date()
 
 
 def connect():
@@ -88,7 +98,7 @@ def save_game(game_id, results, profile_names):
                             "profit": profit, "house_cut": house_cut})
     except (KeyError, TypeError, ValueError, ArithmeticError):
         return False
-    today = date.today().isoformat()
+    today = malaysia_today().isoformat()
     with closing(connect()) as connection, connection:
         inserted = connection.execute(
             "INSERT OR IGNORE INTO games (id, game_date, results) VALUES (?, ?, ?)",
@@ -124,7 +134,7 @@ def save_buyins(game_id, players, profile_names):
             """INSERT INTO current_game (slot, game_id, updated_at, players) VALUES (1, ?, ?, ?)
                ON CONFLICT(slot) DO UPDATE SET game_id=excluded.game_id,
                updated_at=excluded.updated_at, players=excluded.players""",
-            (game_id, datetime.now().isoformat(timespec="seconds"), json.dumps(rows)),
+            (game_id, malaysia_now().isoformat(timespec="seconds"), json.dumps(rows)),
         )
     return True
 
@@ -403,7 +413,7 @@ if page == "Leaderboard":
 
     st.subheader("All time leaderboard", anchor=False)
     show_ranking(profiles)
-    today = date.today()
+    today = malaysia_today()
     month_start = today.replace(day=1)
     next_month_start = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
     st.subheader("Monthly leaderboard", anchor=False)
@@ -499,7 +509,7 @@ if page == "Poker stats":
         st.subheader("Add a session", anchor=False)
         add_revision = st.session_state.get("add_revision", 0)
         with st.form(f"add_session_{add_revision}"):
-            session_date = st.date_input("Session date", value=date.today(), key=f"add_date_{add_revision}")
+            session_date = st.date_input("Session date", value=malaysia_today(), key=f"add_date_{add_revision}")
             result = st.radio(
                 "Result", ["Win", "Loss", "Break even"], horizontal=True, key=f"add_result_{add_revision}"
             )
