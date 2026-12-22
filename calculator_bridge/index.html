@@ -27,6 +27,10 @@ window.addEventListener("message", event => {
         send("streamlit:setFrameHeight", {height: 900});
     } else if (event.source === frame.contentWindow && event.data.type === "poker-game-ended") {
         send("streamlit:setComponentValue", {value: event.data.results, dataType: "json"});
+    } else if (event.source === frame.contentWindow && event.data.type === "poker-buyins") {
+        send("streamlit:setComponentValue", {
+            value: {type: "buyins", players: event.data.players}, dataType: "json"
+        });
     }
 });
 send("streamlit:componentReady", {apiVersion: 1});

@@ -2651,6 +2651,13 @@ function clearSavedGame() {
 // NEW GAME
 // =========================================
 
+function saveCurrentBuyIns() {
+    window.parent.postMessage({
+        type: "poker-buyins",
+        players: players.map(player => ({name: player.name, buyIn: player.buyIn}))
+    }, "*");
+}
+
 function endGame() {
     const adjusted = document.getElementById("page5").classList.contains("active");
     const results = players.map(player => {

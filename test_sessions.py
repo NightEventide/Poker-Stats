@@ -16,12 +16,29 @@ def copy_app(directory):
     root = Path(__file__).parent
     app_path = Path(directory) / "Poker Stats.py"
     shutil.copyfile(root / "Poker Stats.py", app_path)
-    shutil.copyfile(root / "calculator_component.py", Path(directory) / "calculator_component.py")
+    shutil.copyfile(root / "native_play.py", Path(directory) / "native_play.py")
     shutil.copytree(root / "calculator_bridge", Path(directory) / "calculator_bridge")
     return app_path
 
 
 class SessionEditingTest(unittest.TestCase):
+    def test_native_play(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = AppTest.from_file(str(copy_app(directory))).run()
+            click_button(app, "Enter dashboard")
+            click_button(app, "Play")
+            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            app.multiselect[0].set_value(["My profile"]).run()
+            click_button(app, "Continue")
+            app.number_input[0].set_value(100).run()
+            click_button(app, "Save current buy-ins")
+            self.assertFalse(app.exception)
+            click_button(app, "Calculate")
+            click_button(app, "End Game")
+            self.assertFalse(app.exception)
+            with closing(sqlite3.connect(Path(directory) / "poker_stats.db")) as connection:
+                self.assertEqual(connection.execute("SELECT COUNT(*) FROM games").fetchone()[0], 1)
+
     def test_profiles_and_leaderboard(self):
         with tempfile.TemporaryDirectory() as directory:
             app_path = copy_app(directory)

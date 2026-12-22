@@ -1,5 +1,5 @@
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 import sqlite3
@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
-from calculator_component import calculator_component
+from native_play import render_game
 
 
 DATABASE = Path(__file__).with_name("poker_stats.db")
@@ -31,6 +31,12 @@ def connect():
         id TEXT PRIMARY KEY,
         game_date TEXT NOT NULL,
         results TEXT NOT NULL
+    )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS current_game (
+        slot INTEGER PRIMARY KEY CHECK (slot = 1),
+        game_id TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        players TEXT NOT NULL
     )""")
     columns = {row[1] for row in connection.execute("PRAGMA table_info(sessions)")}
     if "profile_id" not in columns:
@@ -93,7 +99,41 @@ def save_game(game_id, results, profile_names):
                 "INSERT INTO sessions (session_date, profit_cents, notes, profile_id, game_id) VALUES (?, ?, ?, ?, ?)",
                 [(today, row["profit"], "Poker night", by_name[row["name"]], game_id) for row in cleaned],
             )
+        connection.execute("DELETE FROM current_game WHERE game_id = ?", (game_id,))
     return True
+
+
+def save_buyins(game_id, players, profile_names):
+    if not isinstance(players, list) or not players:
+        return False
+    valid_names = set(profile_names.values())
+    rows = []
+    try:
+        for player in players:
+            name = player["name"]
+            amount = Decimal(str(player["buyIn"]))
+            if name not in valid_names or not amount.is_finite() or amount < 0:
+                return False
+            if any(row["name"] == name for row in rows):
+                return False
+            rows.append({"name": name, "cents": int(round(amount * 100))})
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return False
+    with closing(connect()) as connection, connection:
+        connection.execute(
+            """INSERT INTO current_game (slot, game_id, updated_at, players) VALUES (1, ?, ?, ?)
+               ON CONFLICT(slot) DO UPDATE SET game_id=excluded.game_id,
+               updated_at=excluded.updated_at, players=excluded.players""",
+            (game_id, datetime.now().isoformat(timespec="seconds"), json.dumps(rows)),
+        )
+    return True
+
+
+def load_buyins():
+    with closing(connect()) as connection:
+        return connection.execute(
+            "SELECT updated_at, players FROM current_game WHERE slot = 1"
+        ).fetchone()
 
 
 def load_games():
@@ -276,6 +316,12 @@ for name, (slug, icon) in pages.items():
                 st.session_state.pop("play_won", None)
                 st.session_state.pop("play_view_only", None)
                 st.session_state.pop("game_id", None)
+                for key in ("native_phase", "native_divisor", "native_buyins",
+                            "native_results", "native_adjusted", "native_adjusted_profits"):
+                    st.session_state.pop(key, None)
+                for key in ("native_phase", "native_divisor", "native_buyins",
+                            "native_results", "native_adjusted", "native_adjusted_profits"):
+                    st.session_state.pop(key, None)
             st.rerun()
 
 profile_id = st.session_state.get("active_profile", min(profile_names))
@@ -366,23 +412,35 @@ if page == "Leaderboard":
 
 if page == "Play":
     view_only = st.session_state.get("play_view_only", False)
-    if view_only or st.session_state.get("play_won", False):
-        if not view_only and "game_id" not in st.session_state:
+    if view_only:
+        st.title("Today's Poker Night", anchor=False)
+        st.caption("View only · Latest saved buy-ins")
+        st.button("Refresh buy-ins")
+        snapshot = load_buyins()
+        if snapshot is None:
+            st.info("No current buy-ins have been saved.")
+        else:
+            updated_at, players_json = snapshot
+            st.caption(f"Last saved {updated_at.replace('T', ' ')}")
+            rows = json.loads(players_json)
+            st.dataframe(
+                pd.DataFrame([{"Player": row["name"], "Buy in (RM)": row["cents"] / 100} for row in rows]),
+                hide_index=True, width="stretch",
+            )
+        st.stop()
+    if st.session_state.get("play_won", False):
+        if "game_id" not in st.session_state:
             st.session_state["game_id"] = str(uuid4())
-        results = calculator_component(
-            profiles=sorted(profile_names.values(), key=str.casefold),
-            view_only=view_only,
-            key="calculator_view" if view_only else st.session_state["game_id"],
-            default=None,
-        )
-        if not view_only and results is not None:
+        results = render_game(profile_names, save_buyins)
+        if results is not None:
             if save_game(st.session_state["game_id"], results, profile_names):
                 st.session_state["current_page"] = "Sessions"
                 st.session_state["play_won"] = False
-                st.session_state.pop("play_view_only", None)
-                st.session_state.pop("play_name", None)
+                for key in ("play_view_only", "play_name", "game_id", "last_buyins",
+                            "native_phase", "native_divisor", "native_buyins",
+                            "native_results", "native_adjusted", "native_adjusted_profits"):
+                    st.session_state.pop(key, None)
                 st.session_state["flash_message"] = "Game saved."
-                st.session_state.pop("game_id", None)
                 st.rerun()
             else:
                 st.error("Could not save this game. Check the player profiles and results.")
