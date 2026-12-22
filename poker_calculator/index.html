@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Today's Poker Night</title>
+
+    <link
+        rel="stylesheet"
+        href="style.css"
+    >
+</head>
+
+
+<body>
+
+<div class="app">
+
+
+    <!-- =========================================
+         PAGE 1 - SELECT GAME TYPE
+    ========================================== -->
+
+    <section
+        id="page1"
+        class="page active"
+    >
+
+        <div class="logo">
+            ♠
+        </div>
+
+        <h1>Today's Poker Night</h1>
+
+        <p class="subtitle">
+            Select today's game
+        </p>
+
+
+        <button
+            class="game-type-button"
+            onclick="selectGame(1)"
+        >
+            <strong>
+                RM100 = 100 Chips
+            </strong>
+
+            <span>
+                RM1 = 1 Chip
+            </span>
+        </button>
+
+
+        <button
+            class="game-type-button"
+            onclick="selectGame(2)"
+        >
+            <strong>
+                Divided by 2
+            </strong>
+
+            <span>
+                RM50 = 100 Chips
+            </span>
+        </button>
+
+
+        <button
+            class="game-type-button"
+            onclick="selectGame(4)"
+        >
+            <strong>
+                Divided by 4
+            </strong>
+
+            <span>
+                RM25 = 100 Chips
+            </span>
+        </button>
+
+
+        <button
+            class="game-type-button"
+            onclick="selectGame(5)"
+        >
+            <strong>
+                Divided by 5
+            </strong>
+
+            <span>
+                RM20 = 100 Chips
+            </span>
+        </button>
+
+    </section>
+
+
+
+    <!-- =========================================
+         PAGE 2 - ADD PLAYERS
+    ========================================== -->
+
+    <section
+        id="page2"
+        class="page"
+    >
+
+        <button
+            class="back-button"
+            onclick="showPage(1)"
+        >
+            ← Back
+        </button>
+
+
+        <h1>Add Players</h1>
+
+        <p class="subtitle">
+            Who is playing tonight?
+        </p>
+
+
+        <div class="add-player-box">
+
+            <input
+                id="playerName"
+                type="text"
+                placeholder="Player Name"
+                autocomplete="off"
+            >
+
+            <button
+                class="add-button"
+                onclick="addPlayer()"
+            >
+                +
+            </button>
+
+        </div>
+
+
+        <div id="playerList"></div>
+
+
+        <button
+            id="continueButton"
+            class="primary-button"
+            onclick="goToGame()"
+            disabled
+        >
+            Continue
+        </button>
+
+    </section>
+
+
+
+    <!-- =========================================
+         PAGE 3 - BUY IN & CHIPS
+    ========================================== -->
+
+    <section
+        id="page3"
+        class="page"
+    >
+
+        <h1>Today's Game</h1>
+
+
+        <div
+            id="gameTypeText"
+            class="game-type-display"
+        ></div>
+
+
+        <button
+            class="add-new-player-button"
+            onclick="openAddNewPlayer()"
+        >
+            + Add New Player
+        </button>
+
+
+        <div
+            id="quickAddPlayerBox"
+            class="quick-add-player hidden"
+        >
+
+            <input
+                id="quickPlayerName"
+                type="text"
+                placeholder="New Player Name"
+                autocomplete="off"
+            >
+
+
+            <div class="quick-add-actions">
+
+                <button
+                    class="secondary-button"
+                    onclick="closeAddNewPlayer()"
+                >
+                    Cancel
+                </button>
+
+
+                <button
+                    class="primary-button"
+                    onclick="quickAddPlayer()"
+                >
+                    Add Player
+                </button>
+
+            </div>
+
+        </div>
+
+
+        <div id="gamePlayerList"></div>
+
+
+        <button
+            class="primary-button"
+            onclick="calculateResults()"
+        >
+            Calculate
+        </button>
+
+    </section>
+
+
+
+    <!-- =========================================
+         PAGE 4 - ORIGINAL RESULT
+    ========================================== -->
+
+    <section
+        id="page4"
+        class="page"
+    >
+
+        <h1>Result</h1>
+
+        <p class="subtitle">
+            Today's Poker Night
+        </p>
+
+
+        <div class="table-container">
+
+            <table>
+
+                <thead>
+
+                    <tr>
+                        <th>Player</th>
+                        <th>Buy In</th>
+                        <th>Cash Out</th>
+                        <th>P/L</th>
+                    </tr>
+
+                </thead>
+
+
+                <tbody id="resultTable"></tbody>
+
+            </table>
+
+        </div>
+
+
+
+        <div class="summary-box">
+
+            <div class="summary-row">
+
+                <span>Total Buy In</span>
+
+                <strong id="totalBuyIn">
+                    RM0.00
+                </strong>
+
+            </div>
+
+
+            <div class="summary-row">
+
+                <span>Total Cash Out</span>
+
+                <strong id="totalCashOut">
+                    RM0.00
+                </strong>
+
+            </div>
+
+
+            <div class="summary-row">
+
+                <span>Difference</span>
+
+                <strong id="difference">
+                    RM0.00
+                </strong>
+
+            </div>
+
+        </div>
+
+
+
+        <div
+            id="balanceStatus"
+            class="balance-status"
+        ></div>
+
+
+
+        <div
+            id="notBalancedActions"
+            class="not-balanced-actions hidden"
+        >
+
+            <button
+                class="secondary-button"
+                onclick="backToGame()"
+            >
+                Recalculate Again
+            </button>
+
+
+            <button
+                class="primary-button"
+                onclick="divideProportionally()"
+            >
+                Divide Proportionally
+            </button>
+
+        </div>
+
+
+
+        <button
+            id="balancedEditButton"
+            class="secondary-button hidden"
+            onclick="backToGame()"
+        >
+            Edit Game
+        </button>
+
+
+
+        <button
+            class="new-game-button"
+            onclick="newGame()"
+        >
+            New Poker Night
+        </button>
+
+    </section>
+
+
+
+    <!-- =========================================
+         PAGE 5 - PROPORTIONAL RESULT
+    ========================================== -->
+
+    <section
+        id="page5"
+        class="page"
+    >
+
+        <button
+            class="back-button"
+            onclick="showPage(4)"
+        >
+            ← Original Result
+        </button>
+
+
+        <h1>Adjusted Result</h1>
+
+
+        <p
+            id="adjustmentDescription"
+            class="subtitle adjustment-description"
+        ></p>
+
+
+
+        <div class="table-container">
+
+            <table>
+
+                <thead>
+
+                    <tr>
+                        <th>Player</th>
+                        <th>Original P/L</th>
+                        <th>Adjustment</th>
+                        <th>Final P/L</th>
+                    </tr>
+
+                </thead>
+
+
+                <tbody id="adjustedResultTable"></tbody>
+
+            </table>
+
+        </div>
+
+
+
+        <div class="summary-box">
+
+            <div class="summary-row">
+
+                <span>Amount Adjusted</span>
+
+                <strong id="adjustedDifference">
+                    RM0.00
+                </strong>
+
+            </div>
+
+
+            <div class="summary-row">
+
+                <span>Final Profit</span>
+
+                <strong
+                    id="finalProfit"
+                    class="profit"
+                >
+                    RM0.00
+                </strong>
+
+            </div>
+
+
+            <div class="summary-row">
+
+                <span>Final Loss</span>
+
+                <strong
+                    id="finalLoss"
+                    class="loss"
+                >
+                    RM0.00
+                </strong>
+
+            </div>
+
+
+            <div class="summary-row">
+
+                <span>Final Difference</span>
+
+                <strong id="finalDifference">
+                    RM0.00
+                </strong>
+
+            </div>
+
+        </div>
+
+
+
+        <div
+            id="adjustedBalanceStatus"
+            class="balance-status balanced"
+        >
+
+            ✓ BALANCED AFTER ADJUSTMENT
+
+            <span class="balance-small">
+                Total profit equals total loss.
+            </span>
+
+        </div>
+
+
+
+        <button
+            class="secondary-button"
+            onclick="showPage(4)"
+        >
+            Back to Original Result
+        </button>
+
+
+        <button
+            class="new-game-button"
+            onclick="newGame()"
+        >
+            New Poker Night
+        </button>
+
+    </section>
+
+
+</div>
+
+
+<script src="app.js"></script>
+
+</body>
+
+</html>

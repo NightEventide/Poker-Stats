@@ -1,11 +1,14 @@
 from contextlib import closing
 from datetime import date
 from decimal import Decimal
+from html import escape
 from pathlib import Path
 import sqlite3
+import re
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 
 DATABASE = Path(__file__).with_name("poker_stats.db")
@@ -295,35 +298,42 @@ if page == "Leaderboard":
     st.stop()
 
 if page == "Play":
-    if st.session_state.get("play_view_only", False):
-        st.markdown(
-            """
-            <style>
-            [data-testid="stMain"]:has(.view-only-marker) {
-                position: relative;
-            }
-            [data-testid="stMain"]:has(.view-only-marker)::after {
-                content: "";
-                position: absolute;
-                inset: 0;
-                background: rgba(100, 100, 100, 0.2);
-                pointer-events: auto;
-                z-index: 999;
-                cursor: not-allowed;
-            }
-            </style>
-            <span class="view-only-marker"></span>
-            """,
-            unsafe_allow_html=True,
-        )
     if st.session_state.get("play_won", False):
-        st.title("YOU WIN!", anchor=False)
+        calculator_dir = Path(__file__).with_name("poker_calculator")
+        html = (calculator_dir / "index.html").read_text(encoding="utf-8")
+        css = (calculator_dir / "style.css").read_text(encoding="utf-8")
+        javascript = (calculator_dir / "app.js").read_text(encoding="utf-8")
+        html = re.sub(
+            r'<link\b[^>]*href="style\.css"[^>]*>',
+            lambda _: f"<style>{css}</style>",
+            html,
+        )
+        profile_options = '<option value="">Select a profile</option>' + "".join(
+            f'<option value="{escape(name, quote=True)}">{escape(name)}</option>'
+            for name in sorted(profile_names.values(), key=str.casefold)
+        )
+        for field_id in ("playerName", "quickPlayerName"):
+            html = re.sub(
+                rf'<input\s+id="{field_id}"[^>]*>',
+                lambda _, field_id=field_id: (
+                    f'<select id="{field_id}" aria-label="Select profile">{profile_options}</select>'
+                ),
+                html,
+            )
+        html = html.replace(
+            "</head>",
+            """<style>
+            .add-player-box select, .quick-add-player select {
+                flex: 1; min-width: 0; width: 100%; padding: 16px;
+                border: 1px solid #555; border-radius: 12px;
+                background: #222; color: white; font: inherit;
+            }
+            </style></head>""",
+        )
+        html = html.replace('<script src="app.js"></script>', f"<script>{javascript}</script>")
+        components.html(html, height=900, scrolling=True)
         st.stop()
     st.title("Play", anchor=False)
-    if st.button("View only"):
-        st.session_state["play_view_only"] = True
-        st.session_state["play_won"] = True
-        st.rerun()
     play_name = st.text_input("Admin use only - Host Game", key="play_name")
     if play_name.strip() == "300300":
         st.session_state["play_won"] = True

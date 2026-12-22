@@ -1,0 +1,946 @@
+/* =========================================
+   GLOBAL
+========================================= */
+
+* {
+    box-sizing: border-box;
+}
+
+
+html {
+    background: #0b0b0b;
+}
+
+
+body {
+    margin: 0;
+
+    background:
+        linear-gradient(
+            180deg,
+            #0b0b0b,
+            #161616
+        );
+
+    color: white;
+
+    font-family:
+        Arial,
+        Helvetica,
+        sans-serif;
+
+    min-height: 100vh;
+}
+
+
+button,
+input {
+    font-family: inherit;
+}
+
+
+button {
+    cursor: pointer;
+}
+
+
+.app {
+    width: 100%;
+
+    max-width: 520px;
+
+    min-height: 100vh;
+
+    margin: auto;
+
+    padding:
+        25px
+        18px
+        40px;
+}
+
+
+
+/* =========================================
+   PAGES
+========================================= */
+
+.page {
+    display: none;
+}
+
+
+.page.active {
+    display: block;
+}
+
+
+.hidden {
+    display: none !important;
+}
+
+
+
+/* =========================================
+   TEXT
+========================================= */
+
+h1 {
+    text-align: center;
+
+    margin:
+        10px
+        0
+        8px;
+
+    font-size: 30px;
+}
+
+
+.subtitle {
+    text-align: center;
+
+    color: #999;
+
+    margin-bottom: 28px;
+
+    line-height: 1.5;
+}
+
+
+
+/* =========================================
+   LOGO
+========================================= */
+
+.logo {
+    width: 80px;
+    height: 80px;
+
+    margin:
+        45px
+        auto
+        20px;
+
+    border-radius: 50%;
+
+    display: flex;
+
+    justify-content: center;
+    align-items: center;
+
+    background: white;
+
+    color: black;
+
+    font-size: 44px;
+}
+
+
+
+/* =========================================
+   GAME TYPE BUTTONS
+========================================= */
+
+.game-type-button {
+    width: 100%;
+
+    background: #222;
+
+    color: white;
+
+    border: 1px solid #333;
+
+    border-radius: 16px;
+
+    padding: 22px;
+
+    margin-bottom: 15px;
+
+    text-align: left;
+
+    transition:
+        transform 0.1s ease,
+        border-color 0.1s ease;
+}
+
+
+.game-type-button:active {
+    transform: scale(0.98);
+
+    border-color: #777;
+}
+
+
+.game-type-button strong {
+    display: block;
+
+    font-size: 21px;
+
+    margin-bottom: 7px;
+}
+
+
+.game-type-button span {
+    color: #aaa;
+
+    font-size: 14px;
+}
+
+
+
+/* =========================================
+   BACK BUTTON
+========================================= */
+
+.back-button {
+    background: transparent;
+
+    border: none;
+
+    color: #aaa;
+
+    padding: 8px 0;
+
+    font-size: 16px;
+
+    margin-bottom: 10px;
+}
+
+
+
+/* =========================================
+   ADD PLAYER
+========================================= */
+
+.add-player-box {
+    display: flex;
+
+    gap: 10px;
+
+    margin-bottom: 20px;
+}
+
+
+.add-player-box input {
+    flex: 1;
+
+    min-width: 0;
+
+    padding: 16px;
+
+    border: 1px solid #333;
+
+    outline: none;
+
+    border-radius: 12px;
+
+    background: #222;
+
+    color: white;
+
+    font-size: 17px;
+}
+
+
+.add-player-box input:focus {
+    border-color: #777;
+}
+
+
+.add-player-box input::placeholder {
+    color: #777;
+}
+
+
+.add-button {
+    width: 55px;
+
+    flex-shrink: 0;
+
+    border: none;
+
+    border-radius: 12px;
+
+    background: white;
+
+    color: black;
+
+    font-size: 28px;
+
+    font-weight: bold;
+}
+
+
+
+/* =========================================
+   PLAYER LIST
+========================================= */
+
+.player-row {
+    display: flex;
+
+    justify-content: space-between;
+    align-items: center;
+
+    gap: 10px;
+
+    background: #222;
+
+    border: 1px solid #333;
+
+    border-radius: 12px;
+
+    padding: 14px 15px;
+
+    margin-bottom: 10px;
+}
+
+
+.player-number {
+    display: flex;
+
+    align-items: center;
+
+    gap: 12px;
+
+    min-width: 0;
+}
+
+
+.player-name {
+    overflow: hidden;
+
+    text-overflow: ellipsis;
+
+    white-space: nowrap;
+}
+
+
+.number-circle {
+    width: 30px;
+    height: 30px;
+
+    flex-shrink: 0;
+
+    border-radius: 50%;
+
+    background: #333;
+
+    display: flex;
+
+    justify-content: center;
+    align-items: center;
+
+    font-size: 13px;
+}
+
+
+.remove-button {
+    border: none;
+
+    background: transparent;
+
+    color: #ff6969;
+
+    font-size: 14px;
+
+    padding: 10px 4px;
+}
+
+
+
+/* =========================================
+   MAIN BUTTONS
+========================================= */
+
+.primary-button {
+    width: 100%;
+
+    border: none;
+
+    border-radius: 14px;
+
+    padding: 17px;
+
+    margin-top: 18px;
+
+    background: white;
+
+    color: black;
+
+    font-size: 18px;
+
+    font-weight: bold;
+}
+
+
+.primary-button:active {
+    opacity: 0.85;
+}
+
+
+.primary-button:disabled {
+    opacity: 0.3;
+
+    cursor: not-allowed;
+}
+
+
+.secondary-button {
+    width: 100%;
+
+    border: 1px solid #444;
+
+    border-radius: 14px;
+
+    padding: 16px;
+
+    margin-top: 14px;
+
+    background: transparent;
+
+    color: white;
+
+    font-size: 17px;
+}
+
+
+.secondary-button:active {
+    background: #222;
+}
+
+
+.new-game-button {
+    width: 100%;
+
+    border: none;
+
+    background: transparent;
+
+    color: #888;
+
+    margin-top: 25px;
+
+    padding: 14px;
+
+    font-size: 14px;
+}
+
+
+
+/* =========================================
+   GAME TYPE DISPLAY
+========================================= */
+
+.game-type-display {
+    background: #222;
+
+    border: 1px solid #333;
+
+    border-radius: 12px;
+
+    padding: 13px;
+
+    margin:
+        20px
+        0;
+
+    text-align: center;
+
+    color: #aaa;
+
+    font-size: 14px;
+}
+
+
+
+/* =========================================
+   ADD NEW PLAYER DURING GAME
+========================================= */
+
+.add-new-player-button {
+    width: 100%;
+
+    border: 1px dashed #555;
+
+    border-radius: 14px;
+
+    padding: 15px;
+
+    margin-bottom: 18px;
+
+    background: transparent;
+
+    color: white;
+
+    font-size: 16px;
+
+    font-weight: bold;
+}
+
+
+.add-new-player-button:active {
+    background: #222;
+}
+
+
+.quick-add-player {
+    background: #202020;
+
+    border: 1px solid #333;
+
+    border-radius: 14px;
+
+    padding: 15px;
+
+    margin-bottom: 20px;
+}
+
+
+.quick-add-player input {
+    width: 100%;
+
+    padding: 15px;
+
+    border: 1px solid #333;
+
+    border-radius: 12px;
+
+    background: #151515;
+
+    color: white;
+
+    outline: none;
+
+    font-size: 16px;
+}
+
+
+.quick-add-player input:focus {
+    border-color: #777;
+}
+
+
+.quick-add-player input::placeholder {
+    color: #777;
+}
+
+
+.quick-add-actions {
+    display: grid;
+
+    grid-template-columns:
+        1fr
+        1fr;
+
+    gap: 10px;
+}
+
+
+.quick-add-actions button {
+    margin-top: 12px;
+}
+
+
+
+/* =========================================
+   GAME PLAYER CARD
+========================================= */
+
+.game-player-card {
+    background: #202020;
+
+    border: 1px solid #333;
+
+    border-radius: 16px;
+
+    padding: 17px;
+
+    margin-bottom: 15px;
+}
+
+
+.player-card-header {
+    font-size: 21px;
+
+    font-weight: bold;
+
+    margin-bottom: 15px;
+
+    overflow-wrap: anywhere;
+}
+
+
+.buyin-label,
+.chip-label {
+    color: #888;
+
+    font-size: 12px;
+
+    margin-bottom: 7px;
+
+    text-transform: uppercase;
+
+    display: block;
+}
+
+
+
+/* =========================================
+   BUY IN + / -
+========================================= */
+
+.buyin-row {
+    display: grid;
+
+    grid-template-columns:
+        52px
+        1fr
+        52px;
+
+    align-items: center;
+
+    gap: 10px;
+
+    margin-bottom: 18px;
+}
+
+
+.buyin-amount {
+    min-width: 0;
+
+    background: #151515;
+
+    border-radius: 12px;
+
+    padding: 14px 8px;
+
+    font-size: 23px;
+
+    font-weight: bold;
+
+    text-align: center;
+
+    overflow-wrap: anywhere;
+}
+
+
+.plus-button,
+.minus-button {
+    width: 52px;
+    height: 52px;
+
+    border-radius: 12px;
+
+    border: none;
+
+    font-size: 27px;
+
+    font-weight: bold;
+}
+
+
+.plus-button {
+    background: white;
+
+    color: black;
+}
+
+
+.minus-button {
+    background: #333;
+
+    color: white;
+}
+
+
+.plus-button:active,
+.minus-button:active {
+    transform: scale(0.95);
+}
+
+
+
+/* =========================================
+   CHIP INPUT
+========================================= */
+
+.chip-input {
+    width: 100%;
+
+    padding: 15px;
+
+    border: 1px solid #333;
+
+    outline: none;
+
+    border-radius: 12px;
+
+    background: #151515;
+
+    color: white;
+
+    font-size: 18px;
+}
+
+
+.chip-input:focus {
+    border-color: #777;
+}
+
+
+.chip-input::placeholder {
+    color: #666;
+}
+
+
+
+/* =========================================
+   TABLE
+========================================= */
+
+.table-container {
+    width: 100%;
+
+    overflow-x: auto;
+
+    background: #202020;
+
+    border-radius: 14px;
+
+    padding: 5px 10px;
+
+    border: 1px solid #333;
+}
+
+
+table {
+    width: 100%;
+
+    border-collapse: collapse;
+}
+
+
+th {
+    padding:
+        13px
+        6px;
+
+    text-align: left;
+
+    color: #777;
+
+    font-size: 11px;
+
+    text-transform: uppercase;
+
+    border-bottom: 1px solid #333;
+
+    white-space: nowrap;
+}
+
+
+td {
+    padding:
+        15px
+        6px;
+
+    border-bottom: 1px solid #2c2c2c;
+
+    white-space: nowrap;
+
+    font-size: 13px;
+}
+
+
+tr:last-child td {
+    border-bottom: none;
+}
+
+
+
+/* =========================================
+   PROFIT / LOSS
+========================================= */
+
+.profit {
+    color: #5ee887;
+
+    font-weight: bold;
+}
+
+
+.loss {
+    color: #ff6969;
+
+    font-weight: bold;
+}
+
+
+.neutral {
+    color: #aaa;
+
+    font-weight: bold;
+}
+
+
+.adjustment-positive,
+.adjustment-negative {
+    color: #f0c665;
+
+    font-weight: bold;
+}
+
+
+
+/* =========================================
+   SUMMARY
+========================================= */
+
+.summary-box {
+    background: #202020;
+
+    border: 1px solid #333;
+
+    border-radius: 14px;
+
+    margin-top: 20px;
+
+    padding: 15px;
+}
+
+
+.summary-row {
+    display: flex;
+
+    justify-content: space-between;
+
+    gap: 15px;
+
+    align-items: center;
+
+    padding:
+        9px
+        0;
+}
+
+
+.summary-row span {
+    color: #999;
+}
+
+
+
+/* =========================================
+   BALANCE STATUS
+========================================= */
+
+.balance-status {
+    margin-top: 18px;
+
+    padding: 22px;
+
+    border-radius: 14px;
+
+    text-align: center;
+
+    font-weight: bold;
+
+    font-size: 20px;
+}
+
+
+.balanced {
+    background: #12351c;
+
+    border: 1px solid #216a34;
+
+    color: #62e887;
+}
+
+
+.not-balanced {
+    background: #3d1515;
+
+    border: 1px solid #7c2929;
+
+    color: #ff7070;
+}
+
+
+.balance-small {
+    display: block;
+
+    margin-top: 7px;
+
+    font-size: 13px;
+
+    line-height: 1.5;
+
+    font-weight: normal;
+}
+
+
+.not-balanced-actions {
+    margin-top: 10px;
+}
+
+
+.adjustment-description {
+    background: #202020;
+
+    border: 1px solid #333;
+
+    border-radius: 12px;
+
+    padding: 14px;
+
+    margin-top: 20px;
+}
+
+
+
+/* =========================================
+   MOBILE
+========================================= */
+
+@media (max-width: 380px) {
+
+    h1 {
+        font-size: 26px;
+    }
+
+
+    .app {
+        padding-left: 12px;
+
+        padding-right: 12px;
+    }
+
+
+    .buyin-row {
+        grid-template-columns:
+            48px
+            1fr
+            48px;
+    }
+
+
+    .plus-button,
+    .minus-button {
+        width: 48px;
+        height: 48px;
+    }
+
+
+    .buyin-amount {
+        font-size: 20px;
+    }
+
+
+    td {
+        font-size: 12px;
+    }
+
+}
