@@ -299,7 +299,21 @@ function playerAlreadyExists(name) {
 // DISPLAY PLAYER LIST
 // =========================================
 
+function syncProfileChoices() {
+    for (const id of ["playerName", "quickPlayerName"]) {
+        const select = document.getElementById(id);
+        if (!select || select.tagName !== "SELECT") continue;
+        for (const option of select.options) {
+            option.disabled = Boolean(option.value) && players.some(
+                player => player.name.toLowerCase() === option.value.toLowerCase()
+            );
+        }
+        if (select.selectedOptions[0]?.disabled) select.value = "";
+    }
+}
+
 function displayPlayerList() {
+    syncProfileChoices();
 
     const list =
         document.getElementById(
@@ -501,6 +515,7 @@ function saveCurrentChipInputs() {
 // =========================================
 
 function displayGamePlayers() {
+    syncProfileChoices();
 
     const container =
         document.getElementById(
@@ -2123,6 +2138,7 @@ function escapeHTML(text) {
 // =========================================
 
 function saveGame() {
+    if (window.calculatorViewOnly) return;
 
     /*
         Save any chip values currently
@@ -2600,6 +2616,17 @@ function clearSavedGame() {
 // NEW GAME
 // =========================================
 
+function endGame() {
+    const adjusted = document.getElementById("page5").classList.contains("active");
+    const results = players.map(player => ({
+        name: player.name,
+        buyIn: player.buyIn,
+        cashOut: player.cashOut,
+        profitLoss: adjusted ? player.finalProfitLoss : player.profitLoss
+    }));
+    window.parent.postMessage({type: "poker-game-ended", results}, "*");
+}
+
 function newGame() {
 
     const confirmed =
@@ -2631,6 +2658,7 @@ function newGame() {
     players = [];
 
     currentDifference = 0;
+    syncProfileChoices();
 
 
 

@@ -5,6 +5,8 @@ from html import escape
 from pathlib import Path
 import sqlite3
 import re
+import json
+from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
@@ -12,6 +14,9 @@ import streamlit.components.v1 as components
 
 
 DATABASE = Path(__file__).with_name("poker_stats.db")
+calculator_component = components.declare_component(
+    "poker_calculator", path=str(Path(__file__).with_name("calculator_bridge"))
+)
 
 
 def connect():
@@ -27,6 +32,11 @@ def connect():
         notes TEXT NOT NULL DEFAULT '',
         profile_id INTEGER NOT NULL DEFAULT 1
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS games (
+        id TEXT PRIMARY KEY,
+        game_date TEXT NOT NULL,
+        results TEXT NOT NULL
+    )""")
     columns = {row[1] for row in connection.execute("PRAGMA table_info(sessions)")}
     if "profile_id" not in columns:
         connection.execute("ALTER TABLE sessions ADD COLUMN profile_id INTEGER NOT NULL DEFAULT 1")
@@ -41,6 +51,44 @@ def add_session(session_date, profit, notes, profile_id):
             "INSERT INTO sessions (session_date, profit_cents, notes, profile_id) VALUES (?, ?, ?, ?)",
             (session_date.isoformat(), cents, notes.strip(), profile_id),
         )
+
+
+def save_game(game_id, results, profile_names):
+    if not isinstance(results, list) or not results:
+        return False
+    by_name = {name: profile_id for profile_id, name in profile_names.items()}
+    cleaned = []
+    try:
+        for row in results:
+            name = row["name"]
+            if name not in by_name or any(item["name"] == name for item in cleaned):
+                return False
+            amounts = [Decimal(str(row[key])) for key in ("buyIn", "cashOut", "profitLoss")]
+            if not all(amount.is_finite() for amount in amounts):
+                return False
+            buy_in, cash_out, profit = [int(round(amount * 100)) for amount in amounts]
+            cleaned.append({"name": name, "buy_in": buy_in, "cash_out": cash_out, "profit": profit})
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return False
+    today = date.today().isoformat()
+    with closing(connect()) as connection, connection:
+        inserted = connection.execute(
+            "INSERT OR IGNORE INTO games (id, game_date, results) VALUES (?, ?, ?)",
+            (game_id, today, json.dumps(cleaned)),
+        )
+        if inserted.rowcount:
+            connection.executemany(
+                "INSERT INTO sessions (session_date, profit_cents, notes, profile_id) VALUES (?, ?, ?, ?)",
+                [(today, row["profit"], "Poker night", by_name[row["name"]]) for row in cleaned],
+            )
+    return True
+
+
+def load_games():
+    with closing(connect()) as connection:
+        return connection.execute(
+            "SELECT game_date, results FROM games ORDER BY game_date DESC, rowid DESC"
+        ).fetchall()
 
 
 def load_sessions(profile_id):
@@ -209,6 +257,7 @@ for name, (slug, icon) in pages.items():
                 st.session_state.pop("play_name", None)
                 st.session_state.pop("play_won", None)
                 st.session_state.pop("play_view_only", None)
+                st.session_state.pop("game_id", None)
             st.rerun()
 
 profile_id = st.session_state.get("active_profile", min(profile_names))
@@ -298,7 +347,8 @@ if page == "Leaderboard":
     st.stop()
 
 if page == "Play":
-    if st.session_state.get("play_won", False):
+    view_only = st.session_state.get("play_view_only", False)
+    if view_only or st.session_state.get("play_won", False):
         calculator_dir = Path(__file__).with_name("poker_calculator")
         html = (calculator_dir / "index.html").read_text(encoding="utf-8")
         css = (calculator_dir / "style.css").read_text(encoding="utf-8")
@@ -330,17 +380,74 @@ if page == "Play":
             }
             </style></head>""",
         )
-        html = html.replace('<script src="app.js"></script>', f"<script>{javascript}</script>")
-        components.html(html, height=900, scrolling=True)
+        mode = "true" if view_only else "false"
+        readonly_script = """
+            window.addEventListener("load", function () {
+                if (!window.calculatorViewOnly) return;
+                const app = document.querySelector(".app");
+                app.inert = true;
+                const notice = document.createElement("p");
+                notice.textContent = "Today's Poker Night — View only";
+                notice.style.cssText = "text-align:center;padding:12px;margin:0;background:#222;color:white";
+                document.body.prepend(notice);
+                if (!gameType && players.length === 0) {
+                    notice.textContent = "No saved poker night found in this browser.";
+                }
+            });
+        """
+        html = html.replace(
+            '<script src="app.js"></script>',
+            f"<script>window.calculatorViewOnly = {mode};</script>"
+            f"<script>{javascript}</script><script>{readonly_script}</script>",
+        )
+        if view_only:
+            components.html(html, height=900, scrolling=True)
+        else:
+            if "game_id" not in st.session_state:
+                st.session_state["game_id"] = str(uuid4())
+            results = calculator_component(
+                html=html, key=st.session_state["game_id"], default=None
+            )
+            if results is not None:
+                if save_game(st.session_state["game_id"], results, profile_names):
+                    st.session_state["current_page"] = "Sessions"
+                    st.session_state["play_won"] = False
+                    st.session_state["flash_message"] = "Game saved."
+                    st.session_state.pop("game_id", None)
+                    st.rerun()
+                else:
+                    st.error("Could not save this game. Check the player profiles and results.")
         st.stop()
     st.title("Play", anchor=False)
-    play_name = st.text_input("Admin use only - Host Game", key="play_name")
+    play_name = st.text_input("Admin use only - Host Game", key="play_name", disabled=view_only)
+    if st.button("View only", disabled=view_only):
+        st.session_state["play_view_only"] = True
+        st.rerun()
     if play_name.strip() == "300300":
         st.session_state["play_won"] = True
         st.rerun()
     st.stop()
 
 if page == "Sessions":
+    st.title("Sessions", anchor=False)
+    if message := st.session_state.pop("flash_message", None):
+        st.success(message)
+    games = load_games()
+    if not games:
+        st.info("Completed poker nights will appear here.")
+    for game_date, results_json in games:
+        with st.expander(f"Poker night · {game_date}", expanded=True):
+            rows = json.loads(results_json)
+            table = pd.DataFrame([
+                {
+                    "Player": row["name"],
+                    "Buy in (RM)": row["buy_in"] / 100,
+                    "Cash out (RM)": row["cash_out"] / 100,
+                    "Profit / loss (RM)": row["profit"] / 100,
+                }
+                for row in rows
+            ])
+            st.dataframe(table, hide_index=True, width="stretch")
     st.stop()
 
 st.title("♠ Straight Flush Sdn. Bhd.", anchor=False)
@@ -348,33 +455,37 @@ st.title("♠ Straight Flush Sdn. Bhd.", anchor=False)
 if message := st.session_state.pop("flash_message", None):
     st.success(message)
 
+editor_unlocked = False
 if page == "Poker stats":
-    st.subheader("Add a session", anchor=False)
-    add_revision = st.session_state.get("add_revision", 0)
-    with st.form(f"add_session_{add_revision}"):
-        session_date = st.date_input("Session date", value=date.today(), key=f"add_date_{add_revision}")
-        result = st.radio(
-            "Result", ["Win", "Loss", "Break even"], horizontal=True, key=f"add_result_{add_revision}"
-        )
-        amount = st.number_input(
-            "Amount ($)", min_value=0.0, step=0.01, format="%.2f", key=f"add_amount_{add_revision}"
-        )
-        notes = st.text_input("Notes (optional)", key=f"add_notes_{add_revision}")
-        save_column, reset_column = st.columns(2)
-        submitted = save_column.form_submit_button("Save session")
-        reset = reset_column.form_submit_button("Reset")
+    editor_name = st.text_input("Admin use only", key="session_editor_name")
+    editor_unlocked = editor_name.strip() == "300300"
+    if editor_unlocked:
+        st.subheader("Add a session", anchor=False)
+        add_revision = st.session_state.get("add_revision", 0)
+        with st.form(f"add_session_{add_revision}"):
+            session_date = st.date_input("Session date", value=date.today(), key=f"add_date_{add_revision}")
+            result = st.radio(
+                "Result", ["Win", "Loss", "Break even"], horizontal=True, key=f"add_result_{add_revision}"
+            )
+            amount = st.number_input(
+                "Amount ($)", min_value=0.0, step=0.01, format="%.2f", key=f"add_amount_{add_revision}"
+            )
+            notes = st.text_input("Notes (optional)", key=f"add_notes_{add_revision}")
+            save_column, reset_column = st.columns(2)
+            submitted = save_column.form_submit_button("Save session")
+            reset = reset_column.form_submit_button("Reset")
 
-    if reset:
-        st.session_state["add_revision"] = add_revision + 1
-        st.rerun()
+        if reset:
+            st.session_state["add_revision"] = add_revision + 1
+            st.rerun()
 
-    if submitted:
-        if result != "Break even" and amount <= 0:
-            st.error("Enter an amount greater than zero.")
-        else:
-            profit = 0 if result == "Break even" else amount if result == "Win" else -amount
-            add_session(session_date, profit, notes, profile_id)
-            st.success("Session saved.")
+        if submitted:
+            if result != "Break even" and amount <= 0:
+                st.error("Enter an amount greater than zero.")
+            else:
+                profit = 0 if result == "Break even" else amount if result == "Win" else -amount
+                add_session(session_date, profit, notes, profile_id)
+                st.success("Session saved.")
 
 sessions = load_sessions(profile_id)
 st.subheader("Summary", anchor=False)
@@ -407,37 +518,38 @@ else:
     )
     st.dataframe(history, hide_index=True, width="stretch")
 
-    st.subheader("Edit or delete a session", anchor=False)
-    records = sessions.set_index("id")
-    session_ids = list(reversed(records.index.tolist()))
+    if editor_unlocked:
+        st.subheader("Edit or delete a session", anchor=False)
+        records = sessions.set_index("id")
+        session_ids = list(reversed(records.index.tolist()))
 
-    def session_label(session_id):
-        row = records.loc[session_id]
-        return f"{row['session_date']:%Y-%m-%d} · {money(row['profit_cents'])} · #{session_id}"
+        def session_label(session_id):
+            row = records.loc[session_id]
+            return f"{row['session_date']:%Y-%m-%d} · {money(row['profit_cents'])} · #{session_id}"
 
-    selected_id = st.selectbox("Select a session", session_ids, format_func=session_label)
-    selected = records.loc[selected_id]
-    revision = st.session_state.get("edit_revision", 0)
-    with st.form(f"edit_session_{selected_id}_{revision}"):
-        edited_date = st.date_input("Edit date", value=selected["session_date"].date())
-        edited_profit = st.number_input(
-            "Edit profit / loss ($)",
-            value=float(selected["profit_cents"]) / 100,
-            step=0.01,
-            format="%.2f",
-            help="Use a negative amount for a loss and zero for break even.",
-        )
-        edited_notes = st.text_input("Edit notes", value=selected["notes"])
-        save_edit = st.form_submit_button("Save changes")
+        selected_id = st.selectbox("Select a session", session_ids, format_func=session_label)
+        selected = records.loc[selected_id]
+        revision = st.session_state.get("edit_revision", 0)
+        with st.form(f"edit_session_{selected_id}_{revision}"):
+            edited_date = st.date_input("Edit date", value=selected["session_date"].date())
+            edited_profit = st.number_input(
+                "Edit profit / loss ($)",
+                value=float(selected["profit_cents"]) / 100,
+                step=0.01,
+                format="%.2f",
+                help="Use a negative amount for a loss and zero for break even.",
+            )
+            edited_notes = st.text_input("Edit notes", value=selected["notes"])
+            save_edit = st.form_submit_button("Save changes")
 
-    if save_edit:
-        update_session(selected_id, edited_date, edited_profit, edited_notes)
-        st.session_state["edit_revision"] = revision + 1
-        st.session_state["flash_message"] = "Session updated."
-        st.rerun()
+        if save_edit:
+            update_session(selected_id, edited_date, edited_profit, edited_notes)
+            st.session_state["edit_revision"] = revision + 1
+            st.session_state["flash_message"] = "Session updated."
+            st.rerun()
 
-    confirm_delete = st.checkbox("Confirm deletion", key=f"confirm_delete_{selected_id}")
-    if st.button("Delete session", disabled=not confirm_delete):
-        delete_session(selected_id)
-        st.session_state["flash_message"] = "Session deleted."
-        st.rerun()
+        confirm_delete = st.checkbox("Confirm deletion", key=f"confirm_delete_{selected_id}")
+        if st.button("Delete session", disabled=not confirm_delete):
+            delete_session(selected_id)
+            st.session_state["flash_message"] = "Session deleted."
+            st.rerun()
