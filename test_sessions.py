@@ -17,7 +17,6 @@ def copy_app(directory):
     app_path = Path(directory) / "Poker Stats.py"
     shutil.copyfile(root / "Poker Stats.py", app_path)
     shutil.copytree(root / "calculator_bridge", Path(directory) / "calculator_bridge")
-    shutil.copytree(root / "poker_calculator", Path(directory) / "poker_calculator")
     return app_path
 
 

@@ -1,3 +1,38 @@
+window.calculatorViewOnly = new URLSearchParams(location.search).get("viewOnly") === "1";
+
+window.addEventListener("message", function (event) {
+    if (event.source !== window.parent || event.data.type !== "poker-profiles") return;
+    const profiles = event.data.profiles || [];
+    for (const id of ["playerName", "quickPlayerName"]) {
+        let field = document.getElementById(id);
+        if (!field) continue;
+        if (field.tagName !== "SELECT") {
+            const select = document.createElement("select");
+            select.id = id;
+            select.setAttribute("aria-label", "Select profile");
+            field.replaceWith(select);
+            field = select;
+        }
+        const signature = JSON.stringify(profiles);
+        if (field.dataset.profiles === signature) continue;
+        const selected = field.value;
+        field.replaceChildren(new Option("Select a profile", ""));
+        profiles.forEach(name => field.add(new Option(name, name)));
+        field.value = profiles.includes(selected) ? selected : "";
+        field.dataset.profiles = signature;
+        if (typeof syncProfileChoices === "function") syncProfileChoices();
+    }
+});
+
+window.addEventListener("load", function () {
+    if (!window.calculatorViewOnly) return;
+    document.querySelector(".app").inert = true;
+    const notice = document.createElement("p");
+    notice.textContent = "Today's Poker Night — View only";
+    notice.style.cssText = "text-align:center;padding:12px;margin:0;background:#222;color:white";
+    document.body.prepend(notice);
+});
+
 // =========================================
 // GLOBAL VARIABLES
 // =========================================

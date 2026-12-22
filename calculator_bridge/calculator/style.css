@@ -944,3 +944,14 @@ tr:last-child td {
     }
 
 }
+.add-player-box select, .quick-add-player select {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    padding: 16px;
+    border: 1px solid #555;
+    border-radius: 12px;
+    background: #222;
+    color: white;
+    font: inherit;
+}

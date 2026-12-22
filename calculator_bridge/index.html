@@ -5,16 +5,24 @@
 <iframe id="calculator" title="Poker calculator"></iframe>
 <script>
 const frame = document.getElementById("calculator");
-let lastHtml = "";
+let mode = null;
+let profiles = [];
+function sendProfiles() {
+    frame.contentWindow.postMessage({type: "poker-profiles", profiles}, "*");
+}
+frame.addEventListener("load", sendProfiles);
 function send(type, data = {}) {
     window.parent.postMessage({isStreamlitMessage: true, type, ...data}, "*");
 }
 window.addEventListener("message", event => {
     if (event.source === window.parent && event.data.type === "streamlit:render") {
-        const html = event.data.args.html;
-        if (html !== lastHtml) {
-            lastHtml = html;
-            frame.srcdoc = html;
+        profiles = event.data.args.profiles || [];
+        const nextMode = Boolean(event.data.args.view_only);
+        if (nextMode !== mode) {
+            mode = nextMode;
+            frame.src = "calculator/index.html?viewOnly=" + (mode ? "1" : "0");
+        } else {
+            sendProfiles();
         }
         send("streamlit:setFrameHeight", {height: 900});
     } else if (event.source === frame.contentWindow && event.data.type === "poker-game-ended") {

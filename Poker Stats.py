@@ -1,10 +1,8 @@
 from contextlib import closing
 from datetime import date
 from decimal import Decimal
-from html import escape
 from pathlib import Path
 import sqlite3
-import re
 import json
 from uuid import uuid4
 
@@ -372,76 +370,25 @@ if page == "Leaderboard":
 if page == "Play":
     view_only = st.session_state.get("play_view_only", False)
     if view_only or st.session_state.get("play_won", False):
-        calculator_dir = Path(__file__).with_name("poker_calculator")
-        html = (calculator_dir / "index.html").read_text(encoding="utf-8")
-        css = (calculator_dir / "style.css").read_text(encoding="utf-8")
-        javascript = (calculator_dir / "app.js").read_text(encoding="utf-8")
-        html = re.sub(
-            r'<link\b[^>]*href="style\.css"[^>]*>',
-            lambda _: f"<style>{css}</style>",
-            html,
+        if not view_only and "game_id" not in st.session_state:
+            st.session_state["game_id"] = str(uuid4())
+        results = calculator_component(
+            profiles=sorted(profile_names.values(), key=str.casefold),
+            view_only=view_only,
+            key="calculator_view" if view_only else st.session_state["game_id"],
+            default=None,
         )
-        profile_options = '<option value="">Select a profile</option>' + "".join(
-            f'<option value="{escape(name, quote=True)}">{escape(name)}</option>'
-            for name in sorted(profile_names.values(), key=str.casefold)
-        )
-        for field_id in ("playerName", "quickPlayerName"):
-            html = re.sub(
-                rf'<input\s+id="{field_id}"[^>]*>',
-                lambda _, field_id=field_id: (
-                    f'<select id="{field_id}" aria-label="Select profile">{profile_options}</select>'
-                ),
-                html,
-            )
-        html = html.replace(
-            "</head>",
-            """<style>
-            .add-player-box select, .quick-add-player select {
-                flex: 1; min-width: 0; width: 100%; padding: 16px;
-                border: 1px solid #555; border-radius: 12px;
-                background: #222; color: white; font: inherit;
-            }
-            </style></head>""",
-        )
-        mode = "true" if view_only else "false"
-        readonly_script = """
-            window.addEventListener("load", function () {
-                if (!window.calculatorViewOnly) return;
-                const app = document.querySelector(".app");
-                app.inert = true;
-                const notice = document.createElement("p");
-                notice.textContent = "Today's Poker Night — View only";
-                notice.style.cssText = "text-align:center;padding:12px;margin:0;background:#222;color:white";
-                document.body.prepend(notice);
-                if (!gameType && players.length === 0) {
-                    notice.textContent = "No saved poker night found in this browser.";
-                }
-            });
-        """
-        html = html.replace(
-            '<script src="app.js"></script>',
-            f"<script>window.calculatorViewOnly = {mode};</script>"
-            f"<script>{javascript}</script><script>{readonly_script}</script>",
-        )
-        if view_only:
-            components.html(html, height=900, scrolling=True)
-        else:
-            if "game_id" not in st.session_state:
-                st.session_state["game_id"] = str(uuid4())
-            results = calculator_component(
-                html=html, key=st.session_state["game_id"], default=None
-            )
-            if results is not None:
-                if save_game(st.session_state["game_id"], results, profile_names):
-                    st.session_state["current_page"] = "Sessions"
-                    st.session_state["play_won"] = False
-                    st.session_state.pop("play_view_only", None)
-                    st.session_state.pop("play_name", None)
-                    st.session_state["flash_message"] = "Game saved."
-                    st.session_state.pop("game_id", None)
-                    st.rerun()
-                else:
-                    st.error("Could not save this game. Check the player profiles and results.")
+        if not view_only and results is not None:
+            if save_game(st.session_state["game_id"], results, profile_names):
+                st.session_state["current_page"] = "Sessions"
+                st.session_state["play_won"] = False
+                st.session_state.pop("play_view_only", None)
+                st.session_state.pop("play_name", None)
+                st.session_state["flash_message"] = "Game saved."
+                st.session_state.pop("game_id", None)
+                st.rerun()
+            else:
+                st.error("Could not save this game. Check the player profiles and results.")
         st.stop()
     st.title("Play", anchor=False)
     play_name = st.text_input("Admin use only - Host Game", key="play_name", disabled=view_only)
