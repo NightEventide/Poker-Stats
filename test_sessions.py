@@ -45,7 +45,7 @@ class SessionEditingTest(unittest.TestCase):
             click_button(app, "Enter dashboard")
             self.assertFalse(app.exception)
 
-            next(widget for widget in app.text_input if widget.label == "Enter secret name to edit sessions").set_value("Sean").run()
+            next(widget for widget in app.text_input if widget.label == "Admin use only").set_value("300300").run()
             app.number_input[0].set_value(99.0)
             click_button(app, "Reset")
             self.assertEqual(app.number_input[0].value, 0.0)

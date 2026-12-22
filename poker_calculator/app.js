@@ -2138,7 +2138,7 @@ function escapeHTML(text) {
 // =========================================
 
 function saveGame() {
-    if (window.calculatorViewOnly) return;
+    if (window.calculatorViewOnly || window.gameEnded) return;
 
     /*
         Save any chip values currently
@@ -2618,13 +2618,21 @@ function clearSavedGame() {
 
 function endGame() {
     const adjusted = document.getElementById("page5").classList.contains("active");
-    const results = players.map(player => ({
-        name: player.name,
-        buyIn: player.buyIn,
-        cashOut: player.cashOut,
-        profitLoss: adjusted ? player.finalProfitLoss : player.profitLoss
-    }));
+    const results = players.map(player => {
+        const grossProfit = adjusted ? player.finalProfitLoss : player.profitLoss;
+        const houseCut = Math.round(Math.max(0, grossProfit) * 0.05 * 100) / 100;
+        const netProfit = Math.round((grossProfit - houseCut) * 100) / 100;
+        return {
+            name: player.name,
+            buyIn: player.buyIn,
+            cashOut: Math.round((player.buyIn + netProfit) * 100) / 100,
+            profitLoss: netProfit,
+            houseCut
+        };
+    });
+    window.gameEnded = true;
     window.parent.postMessage({type: "poker-game-ended", results}, "*");
+    clearSavedGame();
 }
 
 function newGame() {

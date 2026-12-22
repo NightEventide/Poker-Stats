@@ -64,10 +64,12 @@ def save_game(game_id, results, profile_names):
             if name not in by_name or any(item["name"] == name for item in cleaned):
                 return False
             amounts = [Decimal(str(row[key])) for key in ("buyIn", "cashOut", "profitLoss")]
+            amounts.append(Decimal(str(row.get("houseCut", 0))))
             if not all(amount.is_finite() for amount in amounts):
                 return False
-            buy_in, cash_out, profit = [int(round(amount * 100)) for amount in amounts]
-            cleaned.append({"name": name, "buy_in": buy_in, "cash_out": cash_out, "profit": profit})
+            buy_in, cash_out, profit, house_cut = [int(round(amount * 100)) for amount in amounts]
+            cleaned.append({"name": name, "buy_in": buy_in, "cash_out": cash_out,
+                            "profit": profit, "house_cut": house_cut})
     except (KeyError, TypeError, ValueError, ArithmeticError):
         return False
     today = date.today().isoformat()
@@ -412,6 +414,8 @@ if page == "Play":
                 if save_game(st.session_state["game_id"], results, profile_names):
                     st.session_state["current_page"] = "Sessions"
                     st.session_state["play_won"] = False
+                    st.session_state.pop("play_view_only", None)
+                    st.session_state.pop("play_name", None)
                     st.session_state["flash_message"] = "Game saved."
                     st.session_state.pop("game_id", None)
                     st.rerun()
@@ -430,6 +434,7 @@ if page == "Play":
 
 if page == "Sessions":
     st.title("Sessions", anchor=False)
+    st.caption("House takes 5% of winners’ profits for F&B and other expenses.")
     if message := st.session_state.pop("flash_message", None):
         st.success(message)
     games = load_games()
@@ -443,6 +448,7 @@ if page == "Sessions":
                     "Player": row["name"],
                     "Buy in (RM)": row["buy_in"] / 100,
                     "Cash out (RM)": row["cash_out"] / 100,
+                    "House cut (RM)": row.get("house_cut", 0) / 100,
                     "Profit / loss (RM)": row["profit"] / 100,
                 }
                 for row in rows
