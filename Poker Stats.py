@@ -40,6 +40,21 @@ def connect():
     columns = {row[1] for row in connection.execute("PRAGMA table_info(sessions)")}
     if "profile_id" not in columns:
         connection.execute("ALTER TABLE sessions ADD COLUMN profile_id INTEGER NOT NULL DEFAULT 1")
+    if "game_id" not in columns:
+        connection.execute("ALTER TABLE sessions ADD COLUMN game_id TEXT")
+        # Link older game records to matching poker-night sessions where possible.
+        for game_id, game_date, results in connection.execute(
+            "SELECT id, game_date, results FROM games ORDER BY rowid"
+        ).fetchall():
+            for row in json.loads(results):
+                connection.execute(
+                    """UPDATE sessions SET game_id = ? WHERE id = (
+                        SELECT s.id FROM sessions s JOIN profiles p ON p.id = s.profile_id
+                        WHERE s.game_id IS NULL AND s.session_date = ? AND s.notes = 'Poker night'
+                        AND p.name = ? AND s.profit_cents = ? ORDER BY s.id LIMIT 1
+                    )""",
+                    (game_id, game_date, row["name"], row["profit"]),
+                )
     connection.commit()
     return connection
 
@@ -80,8 +95,8 @@ def save_game(game_id, results, profile_names):
         )
         if inserted.rowcount:
             connection.executemany(
-                "INSERT INTO sessions (session_date, profit_cents, notes, profile_id) VALUES (?, ?, ?, ?)",
-                [(today, row["profit"], "Poker night", by_name[row["name"]]) for row in cleaned],
+                "INSERT INTO sessions (session_date, profit_cents, notes, profile_id, game_id) VALUES (?, ?, ?, ?, ?)",
+                [(today, row["profit"], "Poker night", by_name[row["name"]], game_id) for row in cleaned],
             )
     return True
 
@@ -89,8 +104,14 @@ def save_game(game_id, results, profile_names):
 def load_games():
     with closing(connect()) as connection:
         return connection.execute(
-            "SELECT game_date, results FROM games ORDER BY game_date DESC, rowid DESC"
+            "SELECT id, game_date, results FROM games ORDER BY game_date DESC, rowid DESC"
         ).fetchall()
+
+
+def delete_game(game_id):
+    with closing(connect()) as connection, connection:
+        connection.execute("DELETE FROM sessions WHERE game_id = ?", (game_id,))
+        connection.execute("DELETE FROM games WHERE id = ?", (game_id,))
 
 
 def load_sessions(profile_id):
@@ -435,12 +456,13 @@ if page == "Play":
 if page == "Sessions":
     st.title("Sessions", anchor=False)
     st.caption("House takes 5% of winners’ profits for F&B and other expenses.")
+    session_secret = st.text_input("Admin use only", key="sessions_admin_name")
     if message := st.session_state.pop("flash_message", None):
         st.success(message)
     games = load_games()
     if not games:
         st.info("Completed poker nights will appear here.")
-    for game_date, results_json in games:
+    for game_id, game_date, results_json in games:
         with st.expander(f"Poker night · {game_date}", expanded=True):
             rows = json.loads(results_json)
             table = pd.DataFrame([
@@ -454,6 +476,12 @@ if page == "Sessions":
                 for row in rows
             ])
             st.dataframe(table, hide_index=True, width="stretch")
+            if session_secret.strip() == "300300":
+                confirmed = st.checkbox("Confirm game deletion", key=f"confirm_game_{game_id}")
+                if st.button("Delete game", key=f"delete_game_{game_id}", disabled=not confirmed):
+                    delete_game(game_id)
+                    st.session_state["flash_message"] = "Game deleted."
+                    st.rerun()
     st.stop()
 
 st.title("♠ Straight Flush Sdn. Bhd.", anchor=False)
