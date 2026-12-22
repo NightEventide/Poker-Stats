@@ -8,13 +8,10 @@ from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
+from calculator_component import calculator_component
 
 
 DATABASE = Path(__file__).with_name("poker_stats.db")
-calculator_component = components.declare_component(
-    "poker_calculator", path=str(Path(__file__).with_name("calculator_bridge"))
-)
 
 
 def connect():
