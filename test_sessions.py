@@ -74,6 +74,26 @@ class SessionEditingTest(unittest.TestCase):
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM games").fetchone()[0], 1)
                 self.assertEqual(connection.execute("SELECT rake_cents FROM games").fetchone()[0], 500)
 
+    def test_remove_player_preserves_other_chip_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app_path = copy_app(directory)
+            app = AppTest.from_file(str(app_path)).run()
+            click_button(app, "Enter dashboard")
+            with closing(sqlite3.connect(app_path.with_name("poker_stats.db"))) as connection:
+                connection.execute("INSERT INTO profiles (name) VALUES ('Alex')")
+                connection.commit()
+            st.cache_data.clear()
+            app.run()
+            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            app.multiselect[0].set_value(["My profile", "Alex"]).run()
+            click_button(app, "Continue")
+            app.number_input[0].set_value(40)
+            app.number_input[1].set_value(60).run()
+            click_button(app, "Remove player")
+            self.assertFalse(app.exception)
+            self.assertEqual(app.number_input[0].value, 60)
+            self.assertEqual(len([button for button in app.button if button.label == "Remove player"]), 1)
+
     def test_profiles_and_leaderboard(self):
         with tempfile.TemporaryDirectory() as directory:
             app_path = copy_app(directory)

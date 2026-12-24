@@ -31,31 +31,34 @@ def render_game(profile_names, save_buyins):
             if st.button("Add player", disabled=new_player is None):
                 buyins[new_player] = round(100 / divisor, 2)
                 st.rerun()
-        for index, name in enumerate(list(buyins)):
+        for name in list(buyins):
             with st.container(border=True):
                 st.subheader(name, anchor=False)
                 minus, amount, plus = st.columns([1, 4, 1])
-                if minus.button("−", key=f"native_minus_{index}"):
+                if minus.button("−", key=f"native_minus_{name}"):
                     buyins[name] = max(0, round(buyins[name] - 100 / divisor, 2))
                     st.rerun()
                 amount.markdown(f"**Buy in · RM{buyins[name]:,.2f}**")
-                if plus.button("+", key=f"native_plus_{index}"):
+                if plus.button("+", key=f"native_plus_{name}"):
                     buyins[name] = round(buyins[name] + 100 / divisor, 2)
                     st.rerun()
                 st.number_input("Final total chips", min_value=0, step=1,
-                                value=None, key=f"native_chips_{index}_{name}")
+                                value=None, key=f"native_chips_{name}")
+                if st.button("Remove player", key=f"native_remove_{name}"):
+                    del buyins[name]
+                    st.rerun()
         rake_chips = st.number_input(
             "House rake (chips)", min_value=0, step=1, value=state.get("native_saved_rake_chips", 0),
             key="native_rake_chips",
             help="Enter the total chips collected by the house during this game.",
         )
-        if st.button("Save current buy-ins"):
+        if st.button("Save current buy-ins", disabled=not buyins):
             if save_buyins(state["game_id"], [
                 {"name": name, "buyIn": amount} for name, amount in buyins.items()
             ], profile_names):
                 st.success("Current buy-ins saved.")
-        if st.button("Calculate", type="primary"):
-            chips = [state.get(f"native_chips_{i}_{name}") for i, name in enumerate(buyins)]
+        if st.button("Calculate", type="primary", disabled=not buyins):
+            chips = [state.get(f"native_chips_{name}") for name in buyins]
             if any(value is None for value in chips):
                 st.error("Enter final chips for every player.")
             else:
