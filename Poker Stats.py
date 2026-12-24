@@ -596,6 +596,23 @@ if page == "Play":
     if play_name.strip() == "300300":
         st.session_state["play_won"] = True
         st.rerun()
+    with st.container(border=True):
+        st.subheader("♠️ STRIAGHT FLUSH SDN. BHD. – HOUSE FUND ANNOUNCEMENT 🏢", anchor=False)
+        st.write("Management proposes a small rake collection to fund our company benefits:")
+        st.markdown("""🍿 Snacks
+
+🥤 Drinks
+
+🍺 Beers
+
+🍜 Maggie Hot Cups
+
+🛒 Or anything requested by our colleagues!""")
+        st.markdown("""**Company Benefits Policy**
+
+- Eat as much as you want.
+- Drink as much as you want.
+- No need to be shy when making requests. Management will consider all reasonable demands! 😂""")
     st.stop()
 
 if page == "Sessions":
