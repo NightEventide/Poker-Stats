@@ -2,6 +2,7 @@ from contextlib import closing
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from decimal import Decimal
+from html import escape
 from pathlib import Path
 import sqlite3
 import json
@@ -338,6 +339,23 @@ def money(cents):
     return f"{sign}${abs(cents) / 100:,.2f}"
 
 
+def session_table_html(rows):
+    body = []
+    for row in rows:
+        profit = row["profit"]
+        color = "#22c55e" if profit > 0 else "#ef4444" if profit < 0 else "inherit"
+        body.append(
+            f"<tr><td>{escape(str(row['name']))}</td>"
+            f"<td>{row['buy_in'] / 100:,.2f}</td><td>{row['cash_out'] / 100:,.2f}</td>"
+            f'<td style="color:{color}">{profit / 100:,.2f}</td></tr>'
+        )
+    return (
+        '<table class="session-results-table"><thead><tr><th>Player</th>'
+        '<th>Buy in (RM)</th><th>Cash out (RM)</th><th>P/L (RM)</th>'
+        '</tr></thead><tbody>' + ''.join(body) + '</tbody></table>'
+    )
+
+
 st.set_page_config(page_title="Straight Flush Sdn. Bhd.", page_icon="♠")
 
 if not st.session_state.get("dashboard_open", False):
@@ -637,20 +655,22 @@ if page == "Sessions":
     page_count = max(1, (len(games) + page_size - 1) // page_size)
     history_page = st.selectbox("History page", range(1, page_count + 1)) if page_count > 1 else 1
     start = (history_page - 1) * page_size
+    st.markdown("""<style>
+        .session-results-table { display:table !important; width:100%; max-width:100%; table-layout:fixed; border-collapse:collapse;
+            font-size:clamp(0.7rem, 2.8vw, 0.9rem); }
+        .session-results-table th, .session-results-table td { padding:0.45em 0.3em;
+            border:1px solid rgba(128,128,128,.3); overflow-wrap:anywhere; vertical-align:middle; }
+        .session-results-table th { background:rgba(128,128,128,.15); font-weight:600; }
+        .session-results-table th:first-child { width:28%; }
+        .session-results-table th:not(:first-child), .session-results-table td:not(:first-child) {
+            text-align:right; width:24%; }
+        .session-results-table th:first-child, .session-results-table td:first-child { text-align:left; }
+    </style>""", unsafe_allow_html=True)
     for game_id, game_date, results_json, rake_cents in games[start:start + page_size]:
         with st.expander(f"Poker night · {game_date}", expanded=True):
             st.caption(f"House rake collected · RM{rake_cents / 100:,.2f}")
             rows = json.loads(results_json)
-            table = pd.DataFrame([
-                {
-                    "Player": row["name"],
-                    "Buy in (RM)": row["buy_in"] / 100,
-                    "Cash out (RM)": row["cash_out"] / 100,
-                    "Profit / loss (RM)": row["profit"] / 100,
-                }
-                for row in rows
-            ])
-            st.dataframe(style_profit_loss(table, "Profit / loss (RM)"), hide_index=True, width="stretch")
+            st.markdown(session_table_html(rows), unsafe_allow_html=True)
             if session_secret.strip() == "300300":
                 confirmed = st.checkbox("Confirm game deletion", key=f"confirm_game_{game_id}")
                 if st.button("Delete game", key=f"delete_game_{game_id}", disabled=not confirmed):
