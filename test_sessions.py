@@ -37,6 +37,28 @@ class SessionEditingTest(unittest.TestCase):
         self.assertEqual(divide_profits([30, -20], 2), [18, -20])
         self.assertEqual(divide_profits([10, -15], 0), [10, -10])
 
+    def test_leaderboards_show_top_ten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app_path = copy_app(directory)
+            app = AppTest.from_file(str(app_path)).run()
+            click_button(app, "Enter dashboard")
+            today = datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date().isoformat()
+            with closing(sqlite3.connect(app_path.with_name("poker_stats.db"))) as connection:
+                for index in range(12):
+                    cursor = connection.execute("INSERT INTO profiles (name) VALUES (?)", (f"Player {index}",))
+                    connection.execute(
+                        "INSERT INTO sessions (session_date, profit_cents, profile_id) VALUES (?, ?, ?)",
+                        (today, index * 100, cursor.lastrowid),
+                    )
+                connection.commit()
+            st.cache_data.clear()
+            app.run()
+            click_button(app, "Leaderboard")
+            self.assertEqual(len(app.dataframe), 2)
+            for table in app.dataframe:
+                self.assertEqual(len(table.value), 10)
+                self.assertEqual(table.value["Rank"].tolist(), list(range(1, 11)))
+
     def test_adjusted_result_view(self):
         with tempfile.TemporaryDirectory() as directory:
             app = AppTest.from_file(str(copy_app(directory))).run()
@@ -76,6 +98,7 @@ class SessionEditingTest(unittest.TestCase):
             app.run()
             click_button(app, "Leaderboard")
             self.assertFalse(app.exception)
+            self.assertTrue(any(item.value == f"{today:%B} leaderboard" for item in app.subheader))
             self.assertIn("XB", app.dataframe[0].value["Profile"].tolist())
             self.assertEqual(app.dataframe[1].value["Profile"].tolist(), ["Alex"])
             self.assertEqual(app.dataframe[1].value["Rank"].tolist(), [1])

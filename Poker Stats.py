@@ -534,7 +534,7 @@ if page == "My profile":
 if page == "Leaderboard":
     st.title("Leaderboard", anchor=False)
     def show_ranking(ranked_profiles):
-        ranking = ranked_profiles.copy()
+        ranking = ranked_profiles.head(10).copy()
         ranking["Net profit"] = ranking["net_cents"].map(money)
         ranking = ranking.rename(columns={"name": "Profile", "sessions": "Sessions"})
         ranking = ranking[["Profile", "Sessions", "Net profit"]]
@@ -546,7 +546,7 @@ if page == "Leaderboard":
     today = malaysia_today()
     month_start = today.replace(day=1)
     next_month_start = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
-    st.subheader("Monthly leaderboard", anchor=False)
+    st.subheader(f"{today:%B} leaderboard", anchor=False)
     show_ranking(load_monthly_profiles(month_start, next_month_start))
     st.stop()
 
