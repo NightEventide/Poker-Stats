@@ -402,12 +402,24 @@ if not profile_names:
     st.session_state["dashboard_open"] = False
     st.rerun()
 if not compact:
-    st.sidebar.selectbox(
+    profile_search = st.sidebar.text_input("Find profile", placeholder="Type a name")
+    matching_ids = [
+        item for item in sorted(profile_names, key=lambda item: profile_names[item].casefold())
+        if profile_search.strip().casefold() in profile_names[item].casefold()
+    ]
+    active_id = st.session_state.get("active_profile")
+    selected_profile = st.sidebar.selectbox(
         "Profile",
-        sorted(profile_names),
+        matching_ids,
+        index=matching_ids.index(active_id) if active_id in matching_ids else None,
         format_func=lambda profile_id: profile_names[profile_id],
-        key="active_profile",
+        placeholder="Select a matching profile",
+        disabled=not matching_ids,
     )
+    if selected_profile is not None:
+        st.session_state["active_profile"] = selected_profile
+    if not matching_ids:
+        st.sidebar.caption("No matching profiles.")
 pages = {
     "Play": ("play", "playing_cards"),
     "Sessions": ("sessions", "history"),
