@@ -41,6 +41,14 @@ def render_game(profile_names, save_buyins):
     if phase == "game":
         st.caption(f"Divided by {divisor} · RM{100 / divisor:g} = 100 chips")
         st.markdown("""<style>
+            [class*="st-key-native_buyin_controls_"] ,
+            [class*="st-key-native_buyin_controls_"] * {
+                scrollbar-width: none !important;
+            }
+            [class*="st-key-native_buyin_controls_"]::-webkit-scrollbar,
+            [class*="st-key-native_buyin_controls_"] *::-webkit-scrollbar {
+                display: none !important;
+            }
             [class*="st-key-native_minus_"] button {
                 background-color: #c62828 !important;
                 border-color: #c62828 !important;
@@ -72,7 +80,8 @@ def render_game(profile_names, save_buyins):
         for name in list(buyins):
             with st.container(border=True):
                 st.subheader(name, anchor=False)
-                with st.container(horizontal=True, wrap=False, vertical_alignment="center", gap="small"):
+                with st.container(key=f"native_buyin_controls_{name}", horizontal=True, wrap=False,
+                                  vertical_alignment="center", gap="small"):
                     if st.button("−", key=f"native_minus_{name}", width="content"):
                         buyins[name] = max(0, round(buyins[name] - 100 / divisor, 2))
                         st.rerun()
