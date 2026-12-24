@@ -167,12 +167,13 @@ def render_game(profile_names, save_buyins):
     total_buy_in = round(sum(row["buyIn"] for row in rows), 2)
     total_cash_out = round(sum(row["buyIn"] + profit for row, profit in zip(rows, profits)), 2)
     difference = round(sum(profits) + rake, 2)
-    with st.container(border=True):
-        st.markdown(f"""<div style="display:grid;grid-template-columns:1fr auto;gap:0.6rem 1rem">
-            <span>Total buy in</span><strong style="text-align:right">RM{total_buy_in:,.2f}</strong>
-            <span>Total cash out</span><strong style="text-align:right">RM{total_cash_out:,.2f}</strong>
-            <span>Difference</span><strong style="text-align:right">RM{difference:,.2f}</strong>
-        </div>""", unsafe_allow_html=True)
+    st.markdown(f"""<div style="box-sizing:border-box;width:100%;border:1px solid rgba(128,128,128,.4);
+        border-radius:12px;padding:16px;display:grid;grid-template-columns:1fr auto;
+        align-items:center;gap:10px 16px;line-height:1.5">
+        <span>Total buy in</span><strong style="text-align:right">RM{total_buy_in:,.2f}</strong>
+        <span>Total cash out</span><strong style="text-align:right">RM{total_cash_out:,.2f}</strong>
+        <span>Difference</span><strong style="text-align:right">RM{difference:,.2f}</strong>
+    </div>""", unsafe_allow_html=True)
     st.write(f"House rake: RM{rake:,.2f}")
     if abs(difference) >= 0.01 and not state.get("native_adjusted", False):
         st.warning("The game is not balanced.")
