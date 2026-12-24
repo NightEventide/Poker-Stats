@@ -349,7 +349,7 @@ if not st.session_state.get("dashboard_open", False):
             save_profile("My profile")
             profiles = load_profiles()
         st.session_state["active_profile"] = int(profiles.iloc[0]["id"])
-        st.session_state["current_page"] = "Poker stats"
+        st.session_state["current_page"] = "Play"
         st.session_state["dashboard_open"] = True
         st.rerun()
     st.stop()
@@ -427,7 +427,7 @@ pages = {
     "Leaderboard": ("leaderboard", "emoji_events"),
     "My profile": ("my_profile", "person"),
 }
-page = st.session_state.get("current_page", "Poker stats")
+page = st.session_state.get("current_page", "Play")
 for name, (slug, icon) in pages.items():
     prefix = "active_nav" if name == page else "nav"
     with st.sidebar.container(key=f"{prefix}_{slug}"):

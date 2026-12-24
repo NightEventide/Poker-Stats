@@ -33,7 +33,7 @@ class SessionEditingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             app = AppTest.from_file(str(copy_app(directory))).run()
             click_button(app, "Enter dashboard")
-            click_button(app, "Play")
+            self.assertEqual(app.title[0].value, "Play")
             next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
             app.multiselect[0].set_value(["My profile"]).run()
             click_button(app, "Continue")
@@ -70,6 +70,7 @@ class SessionEditingTest(unittest.TestCase):
             app = AppTest.from_file(str(app_path)).run()
             self.assertFalse(app.exception)
             click_button(app, "Enter dashboard")
+            click_button(app, "Poker stats")
             self.assertFalse(app.exception)
 
             next(widget for widget in app.text_input if widget.label == "Admin use only").set_value("300300").run()
