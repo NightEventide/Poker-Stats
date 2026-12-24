@@ -94,6 +94,7 @@ def initialize_postgres(url):
         connection.execute("""CREATE TABLE IF NOT EXISTS games (
             id TEXT PRIMARY KEY, game_date TEXT NOT NULL, results TEXT NOT NULL
         )""")
+        connection.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS rake_cents BIGINT NOT NULL DEFAULT 0")
         connection.execute("""CREATE TABLE IF NOT EXISTS current_game (
             slot INTEGER PRIMARY KEY CHECK (slot = 1), game_id TEXT NOT NULL,
             updated_at TEXT NOT NULL, players TEXT NOT NULL
@@ -126,6 +127,9 @@ def connect_sqlite():
         game_date TEXT NOT NULL,
         results TEXT NOT NULL
     )""")
+    game_columns = {row[1] for row in connection.execute("PRAGMA table_info(games)")}
+    if "rake_cents" not in game_columns:
+        connection.execute("ALTER TABLE games ADD COLUMN rake_cents INTEGER NOT NULL DEFAULT 0")
     connection.execute("""CREATE TABLE IF NOT EXISTS current_game (
         slot INTEGER PRIMARY KEY CHECK (slot = 1),
         game_id TEXT NOT NULL,
@@ -169,7 +173,7 @@ def add_session(session_date, profit, notes, profile_id):
     st.cache_data.clear()
 
 
-def save_game(game_id, results, profile_names):
+def save_game(game_id, results, profile_names, rake=0):
     if not isinstance(results, list) or not results:
         return False
     by_name = {name: profile_id for profile_id, name in profile_names.items()}
@@ -180,19 +184,18 @@ def save_game(game_id, results, profile_names):
             if name not in by_name or any(item["name"] == name for item in cleaned):
                 return False
             amounts = [Decimal(str(row[key])) for key in ("buyIn", "cashOut", "profitLoss")]
-            amounts.append(Decimal(str(row.get("houseCut", 0))))
             if not all(amount.is_finite() for amount in amounts):
                 return False
-            buy_in, cash_out, profit, house_cut = [int(round(amount * 100)) for amount in amounts]
+            buy_in, cash_out, profit = [int(round(amount * 100)) for amount in amounts]
             cleaned.append({"name": name, "buy_in": buy_in, "cash_out": cash_out,
-                            "profit": profit, "house_cut": house_cut})
+                            "profit": profit})
     except (KeyError, TypeError, ValueError, ArithmeticError):
         return False
     today = malaysia_today().isoformat()
     with closing(connect()) as connection, connection:
         inserted = connection.execute(
-            "INSERT OR IGNORE INTO games (id, game_date, results) VALUES (?, ?, ?)",
-            (game_id, today, json.dumps(cleaned)),
+            "INSERT OR IGNORE INTO games (id, game_date, results, rake_cents) VALUES (?, ?, ?, ?)",
+            (game_id, today, json.dumps(cleaned), int(round(Decimal(str(rake)) * 100))),
         )
         if inserted.rowcount:
             connection.executemany(
@@ -243,7 +246,7 @@ def load_buyins():
 def load_games():
     with closing(connect()) as connection:
         return connection.execute(
-            "SELECT id, game_date, results FROM games ORDER BY game_date DESC, id DESC"
+            "SELECT id, game_date, results, rake_cents FROM games ORDER BY game_date DESC, id DESC"
         ).fetchall()
 
 
@@ -431,7 +434,8 @@ for name, (slug, icon) in pages.items():
                 st.session_state.pop("play_view_only", None)
                 st.session_state.pop("game_id", None)
                 for key in ("native_phase", "native_divisor", "native_buyins",
-                            "native_results", "native_adjusted", "native_adjusted_profits"):
+                            "native_results", "native_adjusted", "native_adjusted_profits",
+                            "native_rake", "native_saved_rake_chips"):
                     st.session_state.pop(key, None)
                 for key in ("native_phase", "native_divisor", "native_buyins",
                             "native_results", "native_adjusted", "native_adjusted_profits"):
@@ -548,12 +552,14 @@ if page == "Play":
             st.session_state["game_id"] = str(uuid4())
         results = render_game(profile_names, save_buyins)
         if results is not None:
-            if save_game(st.session_state["game_id"], results, profile_names):
+            if save_game(st.session_state["game_id"], results, profile_names,
+                         st.session_state.get("native_rake", 0)):
                 st.session_state["current_page"] = "Sessions"
                 st.session_state["play_won"] = False
                 for key in ("play_view_only", "play_name", "game_id", "last_buyins",
                             "native_phase", "native_divisor", "native_buyins",
-                            "native_results", "native_adjusted", "native_adjusted_profits"):
+                            "native_results", "native_adjusted", "native_adjusted_profits",
+                            "native_rake", "native_saved_rake_chips"):
                     st.session_state.pop(key, None)
                 st.session_state["flash_message"] = "Game saved."
                 st.rerun()
@@ -572,7 +578,6 @@ if page == "Play":
 
 if page == "Sessions":
     st.title("Sessions", anchor=False)
-    st.caption("House takes 5% of winners’ profits for F&B and other expenses.")
     session_secret = st.text_input("Admin use only", key="sessions_admin_name")
     if message := st.session_state.pop("flash_message", None):
         st.success(message)
@@ -583,15 +588,15 @@ if page == "Sessions":
     page_count = max(1, (len(games) + page_size - 1) // page_size)
     history_page = st.selectbox("History page", range(1, page_count + 1)) if page_count > 1 else 1
     start = (history_page - 1) * page_size
-    for game_id, game_date, results_json in games[start:start + page_size]:
+    for game_id, game_date, results_json, rake_cents in games[start:start + page_size]:
         with st.expander(f"Poker night · {game_date}", expanded=True):
+            st.caption(f"House rake collected · RM{rake_cents / 100:,.2f}")
             rows = json.loads(results_json)
             table = pd.DataFrame([
                 {
                     "Player": row["name"],
                     "Buy in (RM)": row["buy_in"] / 100,
                     "Cash out (RM)": row["cash_out"] / 100,
-                    "House cut (RM)": row.get("house_cut", 0) / 100,
                     "Profit / loss (RM)": row["profit"] / 100,
                 }
                 for row in rows

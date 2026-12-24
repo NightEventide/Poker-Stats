@@ -44,6 +44,11 @@ def render_game(profile_names, save_buyins):
                     st.rerun()
                 st.number_input("Final total chips", min_value=0, step=1,
                                 value=None, key=f"native_chips_{index}_{name}")
+        rake_chips = st.number_input(
+            "House rake (chips)", min_value=0, step=1, value=state.get("native_saved_rake_chips", 0),
+            key="native_rake_chips",
+            help="Enter the total chips collected by the house during this game.",
+        )
         if st.button("Save current buy-ins"):
             if save_buyins(state["game_id"], [
                 {"name": name, "buyIn": amount} for name, amount in buyins.items()
@@ -54,6 +59,8 @@ def render_game(profile_names, save_buyins):
             if any(value is None for value in chips):
                 st.error("Enter final chips for every player.")
             else:
+                state["native_saved_rake_chips"] = rake_chips
+                state["native_rake"] = float(round(Decimal(rake_chips) / divisor, 2))
                 state["native_results"] = [
                     {"name": name, "buyIn": amount,
                      "cashOut": float(round(Decimal(chip) / divisor, 2))}
@@ -74,22 +81,25 @@ def render_game(profile_names, save_buyins):
          for row, profit in zip(rows, profits)],
         hide_index=True, width="stretch",
     )
-    difference = round(sum(profits), 2)
+    rake = state.get("native_rake", 0)
+    st.write(f"House rake: RM{rake:,.2f}")
+    difference = round(sum(profits) + rake, 2)
     st.write(f"Difference: RM{difference:,.2f}")
     if abs(difference) >= 0.01 and not state.get("native_adjusted", False):
         st.warning("The game is not balanced.")
         if st.button("Divide proportionally"):
             positive = sum(p for p in profits if p > 0)
             negative = -sum(p for p in profits if p < 0)
-            target = min(positive, negative)
-            if target == 0:
-                st.error("Both a winner and a loser are required for adjustment.")
+            if positive == 0 or negative <= rake:
+                st.error("Adjustment requires winners and losses greater than the house rake.")
             else:
+                target = min(positive, negative - rake)
                 adjusted = [
-                    round(p * target / (positive if p > 0 else negative), 2) if p else 0
+                    round(p * (target if p > 0 else target + rake) /
+                          (positive if p > 0 else negative), 2) if p else 0
                     for p in profits
                 ]
-                residual = round(sum(adjusted), 2)
+                residual = round(sum(adjusted) + rake, 2)
                 if residual:
                     idx = max(range(len(adjusted)), key=lambda i: abs(adjusted[i]))
                     adjusted[idx] = round(adjusted[idx] - residual, 2)
@@ -105,10 +115,8 @@ def render_game(profile_names, save_buyins):
         results = []
         for row, profit in zip(rows, profits):
             gross = Decimal(str(profit))
-            cut = (max(gross, Decimal(0)) * Decimal("0.05")).quantize(Decimal("0.01"))
-            net = gross - cut
             results.append({"name": row["name"], "buyIn": row["buyIn"],
-                            "cashOut": float(Decimal(str(row["buyIn"])) + net),
-                            "profitLoss": float(net), "houseCut": float(cut)})
+                            "cashOut": float(Decimal(str(row["buyIn"])) + gross),
+                            "profitLoss": float(gross)})
         return results
     return None

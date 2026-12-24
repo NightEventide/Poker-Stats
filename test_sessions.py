@@ -37,7 +37,8 @@ class SessionEditingTest(unittest.TestCase):
             next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
             app.multiselect[0].set_value(["My profile"]).run()
             click_button(app, "Continue")
-            app.number_input[0].set_value(100).run()
+            app.number_input[0].set_value(90)
+            next(widget for widget in app.number_input if widget.label == "House rake (chips)").set_value(10).run()
             click_button(app, "Save current buy-ins")
             self.assertFalse(app.exception)
             click_button(app, "Calculate")
@@ -45,6 +46,7 @@ class SessionEditingTest(unittest.TestCase):
             self.assertFalse(app.exception)
             with closing(sqlite3.connect(Path(directory) / "poker_stats.db")) as connection:
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM games").fetchone()[0], 1)
+                self.assertEqual(connection.execute("SELECT rake_cents FROM games").fetchone()[0], 500)
 
     def test_profiles_and_leaderboard(self):
         with tempfile.TemporaryDirectory() as directory:
