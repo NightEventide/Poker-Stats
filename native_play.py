@@ -175,6 +175,7 @@ def render_game(profile_names, save_buyins):
         <span>House rake</span><strong style="text-align:right">RM{rake:,.2f}</strong>
         <span>Difference</span><strong style="text-align:right">RM{difference:,.2f}</strong>
     </div>""", unsafe_allow_html=True)
+    st.space("small")
     if abs(difference) < 0.01:
         st.markdown("""<div style="text-align:center;background:#153b24;color:#4ade80;
             border:1px solid #22683a;border-radius:12px;padding:16px;line-height:1.5">
@@ -182,6 +183,7 @@ def render_game(profile_names, save_buyins):
         </div>""", unsafe_allow_html=True)
     else:
         st.warning("The game is not balanced.")
+    st.space("small")
     if abs(difference) >= 0.01 and not state.get("native_adjusted", False):
         if st.button("Divide proportionally"):
             positive = sum(p for p in profits if p > 0)
