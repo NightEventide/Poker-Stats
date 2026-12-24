@@ -16,6 +16,83 @@ def style_profit_loss(frame, column):
     return frame.style.format("{:,.2f}", subset=amount_columns).map(profit_color, subset=[column])
 
 
+def divide_profits(profits, rake):
+    """Allocate the balancing difference in cents, proportionally where possible."""
+    cents = [round(value * 100) for value in profits]
+    difference = sum(cents) + round(rake * 100)
+    adjusted = cents.copy()
+    if not difference or not cents:
+        return [value / 100 for value in adjusted]
+
+    # Reduce winners for an excess, or reduce losses for a shortage.
+    weights = [max(0, value if difference > 0 else -value) for value in cents]
+    if not sum(weights):
+        weights = [abs(value) for value in cents]
+    if not sum(weights):
+        weights = [1] * len(cents)
+    total_weight = sum(weights)
+    shares = [divmod(abs(difference) * weight, total_weight) for weight in weights]
+    allocations = [share for share, _ in shares]
+    remainder = abs(difference) - sum(allocations)
+    for index in sorted(range(len(cents)), key=lambda i: shares[i][1], reverse=True)[:remainder]:
+        allocations[index] += 1
+    direction = -1 if difference > 0 else 1
+    return [(value + direction * adjustment) / 100 for value, adjustment in zip(cents, allocations)]
+
+
+def game_results(rows, profits):
+    return [
+        {"name": row["name"], "buyIn": row["buyIn"],
+         "cashOut": float(Decimal(str(row["buyIn"])) + Decimal(str(profit))),
+         "profitLoss": float(profit)}
+        for row, profit in zip(rows, profits)
+    ]
+
+
+def render_adjusted_result(rows, original, adjusted, rake):
+    st.subheader("Adjusted Result", anchor=False)
+    difference = round(sum(original) + rake, 2)
+    label = "Extra" if difference > 0 else "Missing"
+    if difference > 0 and any(value > 0 for value in original):
+        explanation = "Winners receive less in proportion to their original profits."
+    elif difference < 0 and any(value < 0 for value in original):
+        explanation = "Losers pay less in proportion to their original losses."
+    else:
+        explanation = "The difference is allocated proportionally across the available results."
+    st.info(f"RM{abs(difference):,.2f} {label}\n\n{explanation}")
+    table = pd.DataFrame([
+        {"Player": row["name"], "Original P/L": before,
+         "Adjustment": round(after - before, 2), "Final P/L": after}
+        for row, before, after in zip(rows, original, adjusted)
+    ])
+    def signed(value):
+        return f"{value:+,.2f}" if value else "0.00"
+    def color(value):
+        return "color: #22c55e" if value > 0 else "color: #ef4444" if value < 0 else ""
+    styled = (table.style.format(signed, subset=["Original P/L", "Adjustment", "Final P/L"])
+              .map(color, subset=["Original P/L", "Final P/L"])
+              .map(lambda value: "color: #eab308" if value else "", subset=["Adjustment"]))
+    st.dataframe(styled, hide_index=True, width="stretch")
+    final_difference = round(sum(adjusted) + rake, 2)
+    st.space("small")
+    st.markdown(f"""<div style="box-sizing:border-box;width:100%;border:1px solid rgba(128,128,128,.4);
+        border-radius:12px;padding:16px;display:grid;grid-template-columns:1fr auto;
+        align-items:center;gap:10px 16px;line-height:1.5">
+        <span>Amount adjusted</span><strong style="text-align:right">RM{abs(difference):,.2f}</strong>
+        <span>House rake</span><strong style="text-align:right">RM{rake:,.2f}</strong>
+    </div>""", unsafe_allow_html=True)
+    st.space("small")
+    if abs(final_difference) < 0.01:
+        st.markdown("""<div style="text-align:center;background:#153b24;color:#4ade80;
+            border:1px solid #22683a;border-radius:12px;padding:16px;line-height:1.5">
+            <strong>✓ BALANCED AFTER ADJUSTMENT</strong><br>
+            <span style="font-size:0.85rem">All money is accounted for.</span>
+        </div>""", unsafe_allow_html=True)
+    else:
+        st.warning("The game is not balanced.")
+    st.space("small")
+
+
 def request_player_removal(name):
     st.session_state["native_pending_removal"] = name
 
@@ -155,7 +232,16 @@ def render_game(profile_names, save_buyins):
     rows = state["native_results"]
     profits = [round(row["cashOut"] - row["buyIn"], 2) for row in rows]
     if state.get("native_adjusted", False):
-        profits = state["native_adjusted_profits"]
+        adjusted = state["native_adjusted_profits"]
+        rake = state.get("native_rake", 0)
+        render_adjusted_result(rows, profits, adjusted, rake)
+        if st.button("Back to Original Result"):
+            state.pop("native_adjusted", None)
+            state.pop("native_adjusted_profits", None)
+            st.rerun()
+        if st.button("End Game", type="primary"):
+            return game_results(rows, adjusted)
+        return None
     st.subheader("Result", anchor=False)
     result_table = pd.DataFrame([
         {"Player": row["name"], "Buy in (RM)": row["buyIn"],
@@ -186,35 +272,14 @@ def render_game(profile_names, save_buyins):
     st.space("small")
     if abs(difference) >= 0.01 and not state.get("native_adjusted", False):
         if st.button("Divide proportionally"):
-            positive = sum(p for p in profits if p > 0)
-            negative = -sum(p for p in profits if p < 0)
-            if positive == 0 or negative <= rake:
-                st.error("Adjustment requires winners and losses greater than the house rake.")
-            else:
-                target = min(positive, negative - rake)
-                adjusted = [
-                    round(p * (target if p > 0 else target + rake) /
-                          (positive if p > 0 else negative), 2) if p else 0
-                    for p in profits
-                ]
-                residual = round(sum(adjusted) + rake, 2)
-                if residual:
-                    idx = max(range(len(adjusted)), key=lambda i: abs(adjusted[i]))
-                    adjusted[idx] = round(adjusted[idx] - residual, 2)
-                state["native_adjusted_profits"] = adjusted
-                state["native_adjusted"] = True
-                st.rerun()
+            state["native_adjusted_profits"] = divide_profits(profits, rake)
+            state["native_adjusted"] = True
+            st.rerun()
     if st.button("Edit game"):
         state.pop("native_adjusted", None)
         state.pop("native_adjusted_profits", None)
         state["native_phase"] = "game"
         st.rerun()
     if st.button("End Game", type="primary"):
-        results = []
-        for row, profit in zip(rows, profits):
-            gross = Decimal(str(profit))
-            results.append({"name": row["name"], "buyIn": row["buyIn"],
-                            "cashOut": float(Decimal(str(row["buyIn"])) + gross),
-                            "profitLoss": float(gross)})
-        return results
+        return game_results(rows, profits)
     return None

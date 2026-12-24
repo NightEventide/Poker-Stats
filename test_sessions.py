@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from streamlit.testing.v1 import AppTest
 import streamlit as st
+from native_play import divide_profits
 
 
 def click_button(app, label):
@@ -30,6 +31,27 @@ class SessionEditingTest(unittest.TestCase):
 
     def tearDown(self):
         st.cache_data.clear()
+
+    def test_proportional_adjustment(self):
+        self.assertEqual(divide_profits([2.5, 2.5], 0), [0, 0])
+        self.assertEqual(divide_profits([30, -20], 2), [18, -20])
+        self.assertEqual(divide_profits([10, -15], 0), [10, -10])
+
+    def test_adjusted_result_view(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = AppTest.from_file(str(copy_app(directory))).run()
+            click_button(app, "Enter dashboard")
+            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            app.multiselect[0].set_value(["My profile"]).run()
+            click_button(app, "Continue")
+            app.number_input[0].set_value(110).run()
+            click_button(app, "Calculate")
+            click_button(app, "Divide proportionally")
+            self.assertFalse(app.exception)
+            self.assertTrue(any(item.value == "Adjusted Result" for item in app.subheader))
+            self.assertEqual(app.dataframe[0].value["Final P/L"].tolist(), [0])
+            click_button(app, "Back to Original Result")
+            self.assertTrue(any(item.value == "Result" for item in app.subheader))
 
     def test_monthly_leaderboard_only_includes_players_with_sessions(self):
         with tempfile.TemporaryDirectory() as directory:
