@@ -123,6 +123,35 @@ class SessionEditingTest(unittest.TestCase):
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM games").fetchone()[0], 1)
                 self.assertEqual(connection.execute("SELECT rake_cents FROM games").fetchone()[0], 500)
 
+    def test_saved_buyins_resume_after_navigation_and_reload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app_path = copy_app(directory)
+            app = AppTest.from_file(str(app_path)).run()
+            click_button(app, "Enter dashboard")
+            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            app.radio[0].set_value(4).run()
+            app.multiselect[0].set_value(["My profile"]).run()
+            click_button(app, "Continue")
+            click_button(app, "+")
+            app.number_input[0].set_value(180)
+            app.number_input[1].set_value(8).run()
+            click_button(app, "Save current buy-ins")
+            click_button(app, "Sessions")
+            click_button(app, "Play")
+            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.session_state["native_buyins"], {"My profile": 50.0})
+            self.assertEqual(app.session_state["native_divisor"], 4)
+            self.assertEqual(app.number_input[0].value, 180)
+            self.assertEqual(app.number_input[1].value, 8)
+
+            reloaded = AppTest.from_file(str(app_path)).run()
+            click_button(reloaded, "Enter dashboard")
+            next(widget for widget in reloaded.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            self.assertFalse(reloaded.exception)
+            self.assertEqual(reloaded.session_state["native_buyins"], {"My profile": 50.0})
+            self.assertEqual(reloaded.number_input[0].value, 180)
+
     def test_remove_player_preserves_other_chip_entries(self):
         with tempfile.TemporaryDirectory() as directory:
             app_path = copy_app(directory)

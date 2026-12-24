@@ -208,7 +208,7 @@ def save_game(game_id, results, profile_names, rake=0):
     return True
 
 
-def save_buyins(game_id, players, profile_names):
+def save_buyins(game_id, players, profile_names, divisor, chips=None, rake_chips=0):
     if not isinstance(players, list) or not players:
         return False
     valid_names = set(profile_names.values())
@@ -224,12 +224,13 @@ def save_buyins(game_id, players, profile_names):
             rows.append({"name": name, "cents": int(round(amount * 100))})
     except (KeyError, TypeError, ValueError, ArithmeticError):
         return False
+    snapshot = {"players": rows, "divisor": divisor, "chips": chips or {}, "rake_chips": rake_chips}
     with closing(connect()) as connection, connection:
         connection.execute(
             """INSERT INTO current_game (slot, game_id, updated_at, players) VALUES (1, ?, ?, ?)
                ON CONFLICT(slot) DO UPDATE SET game_id=excluded.game_id,
                updated_at=excluded.updated_at, players=excluded.players""",
-            (game_id, malaysia_now().isoformat(timespec="seconds"), json.dumps(rows)),
+            (game_id, malaysia_now().isoformat(timespec="seconds"), json.dumps(snapshot)),
         )
     st.cache_data.clear()
     return True
@@ -239,8 +240,34 @@ def save_buyins(game_id, players, profile_names):
 def load_buyins():
     with closing(connect()) as connection:
         return connection.execute(
-            "SELECT updated_at, players FROM current_game WHERE slot = 1"
+            "SELECT updated_at, players, game_id FROM current_game WHERE slot = 1"
         ).fetchone()
+
+
+def decode_buyin_snapshot(snapshot_json):
+    data = json.loads(snapshot_json)
+    if isinstance(data, list):
+        return {"players": data, "divisor": None, "chips": {}, "rake_chips": 0}
+    return data
+
+
+def restore_buyin_snapshot(game_id, snapshot, divisor, profile_names):
+    valid_names = set(profile_names.values())
+    buyins = {row["name"]: row["cents"] / 100 for row in snapshot["players"]
+              if row["name"] in valid_names}
+    if not buyins:
+        return False
+    state = st.session_state
+    state["game_id"] = game_id
+    state["native_divisor"] = divisor
+    state["native_buyins"] = buyins
+    state["native_phase"] = "game"
+    state["native_saved_chips"] = {name: chips for name, chips in snapshot.get("chips", {}).items()
+                                   if name in buyins and chips is not None}
+    for name, chips in state["native_saved_chips"].items():
+        state[f"native_chips_{name}"] = chips
+    state["native_saved_rake_chips"] = snapshot.get("rake_chips", 0)
+    return True
 
 
 @st.cache_data(ttl=30, max_entries=1)
@@ -579,9 +606,9 @@ if page == "Play":
         if snapshot is None:
             st.info("No current buy-ins have been saved.")
         else:
-            updated_at, players_json = snapshot
+            updated_at, players_json, _ = snapshot
             st.caption(f"Last saved {updated_at.replace('T', ' ')}")
-            rows = json.loads(players_json)
+            rows = decode_buyin_snapshot(players_json)["players"]
             st.dataframe(
                 pd.DataFrame([{"Player": row["name"], "Buy in (RM)": row["cents"] / 100} for row in rows]),
                 hide_index=True, width="stretch",
@@ -589,7 +616,23 @@ if page == "Play":
         st.stop()
     if st.session_state.get("play_won", False):
         if "game_id" not in st.session_state:
-            st.session_state["game_id"] = str(uuid4())
+            saved = load_buyins()
+            if saved is not None:
+                updated_at, payload, saved_game_id = saved
+                snapshot = decode_buyin_snapshot(payload)
+                divisor = snapshot.get("divisor")
+                if divisor not in (2, 4, 5):
+                    st.info("A saved game is available. Select its chip conversion to resume.")
+                    divisor = st.radio("Saved chip conversion", [2, 4, 5], horizontal=True,
+                                       format_func=lambda n: f"Divided by {n}")
+                    if not st.button("Resume saved game", type="primary"):
+                        st.stop()
+                if restore_buyin_snapshot(saved_game_id, snapshot, divisor, profile_names):
+                    st.success(f"Saved buy-ins restored · {updated_at.replace('T', ' ')}")
+                else:
+                    st.warning("The saved players no longer match any profiles. Starting a new game.")
+            if "game_id" not in st.session_state:
+                st.session_state["game_id"] = str(uuid4())
         results = render_game(profile_names, save_buyins)
         if results is not None:
             if save_game(st.session_state["game_id"], results, profile_names,

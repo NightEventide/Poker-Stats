@@ -211,7 +211,8 @@ def render_game(profile_names, save_buyins):
         if st.button("Save current buy-ins", disabled=not buyins):
             if save_buyins(state["game_id"], [
                 {"name": name, "buyIn": amount} for name, amount in buyins.items()
-            ], profile_names):
+            ], profile_names, divisor,
+                {name: state.get(f"native_chips_{name}") for name in buyins}, rake_chips):
                 st.success("Current buy-ins saved.")
         if st.button("Calculate", type="primary", disabled=not buyins):
             chips = [state.get(f"native_chips_{name}") for name in buyins]
