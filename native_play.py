@@ -41,6 +41,18 @@ def render_game(profile_names, save_buyins):
     if phase == "game":
         st.caption(f"Divided by {divisor} · RM{100 / divisor:g} = 100 chips")
         st.markdown("""<style>
+            [class*="st-key-native_minus_"] button {
+                background-color: #c62828 !important;
+                border-color: #c62828 !important;
+                color: white !important;
+            }
+            [class*="st-key-native_plus_"] button {
+                background-color: #16803d !important;
+                border-color: #16803d !important;
+                color: white !important;
+            }
+            [class*="st-key-native_minus_"] button:hover { background-color: #a51d1d !important; }
+            [class*="st-key-native_plus_"] button:hover { background-color: #116632 !important; }
             [class*="st-key-native_confirm_"] button {
                 background-color: #c62828 !important;
                 border-color: #c62828 !important;
@@ -60,14 +72,14 @@ def render_game(profile_names, save_buyins):
         for name in list(buyins):
             with st.container(border=True):
                 st.subheader(name, anchor=False)
-                minus, amount, plus = st.columns([1, 4, 1], wrap=False, vertical_alignment="center", gap="small")
-                if minus.button("−", key=f"native_minus_{name}"):
-                    buyins[name] = max(0, round(buyins[name] - 100 / divisor, 2))
-                    st.rerun()
-                amount.markdown(f"**Buy in · RM{buyins[name]:,.2f}**")
-                if plus.button("+", key=f"native_plus_{name}"):
-                    buyins[name] = round(buyins[name] + 100 / divisor, 2)
-                    st.rerun()
+                with st.container(horizontal=True, wrap=False, vertical_alignment="center", gap="small"):
+                    if st.button("−", key=f"native_minus_{name}", width="content"):
+                        buyins[name] = max(0, round(buyins[name] - 100 / divisor, 2))
+                        st.rerun()
+                    st.markdown(f"**Buy in · RM{buyins[name]:,.2f}**", width="content")
+                    if st.button("+", key=f"native_plus_{name}", width="content"):
+                        buyins[name] = round(buyins[name] + 100 / divisor, 2)
+                        st.rerun()
                 st.number_input("Final total chips", min_value=0, step=1,
                                 value=None, key=f"native_chips_{name}")
                 remove, confirm, cancel = st.columns(3)
