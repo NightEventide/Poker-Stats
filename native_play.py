@@ -15,6 +15,7 @@ def render_game(profile_names, save_buyins):
         st.caption(f"RM{100 / divisor:g} = 100 chips")
         selected = st.multiselect("Add players", names, key="native_players")
         if st.button("Continue", type="primary", disabled=not selected):
+            state.pop("native_pending_removal", None)
             state["native_divisor"] = divisor
             state["native_buyins"] = {name: round(100 / divisor, 2) for name in selected}
             state["native_phase"] = "game"
@@ -25,6 +26,17 @@ def render_game(profile_names, save_buyins):
     buyins = state["native_buyins"]
     if phase == "game":
         st.caption(f"Divided by {divisor} · RM{100 / divisor:g} = 100 chips")
+        st.markdown("""<style>
+            [class*="st-key-native_confirm_"] button {
+                background-color: #c62828 !important;
+                border-color: #c62828 !important;
+                color: white !important;
+            }
+            [class*="st-key-native_confirm_"] button:hover {
+                background-color: #a51d1d !important;
+                border-color: #a51d1d !important;
+            }
+        </style>""", unsafe_allow_html=True)
         available = [name for name in names if name not in buyins]
         with st.expander("Add a player"):
             new_player = st.selectbox("Available profiles", available, index=None)
@@ -44,9 +56,19 @@ def render_game(profile_names, save_buyins):
                     st.rerun()
                 st.number_input("Final total chips", min_value=0, step=1,
                                 value=None, key=f"native_chips_{name}")
-                if st.button("Remove player", key=f"native_remove_{name}"):
-                    del buyins[name]
+                remove, confirm, cancel = st.columns(3)
+                if remove.button("Remove player", key=f"native_remove_{name}"):
+                    state["native_pending_removal"] = name
                     st.rerun()
+                if state.get("native_pending_removal") == name:
+                    with confirm.container(key=f"native_confirm_{name}"):
+                        if st.button("Confirm removal", key=f"native_confirm_button_{name}", type="primary"):
+                            del buyins[name]
+                            state.pop("native_pending_removal", None)
+                            st.rerun()
+                    if cancel.button("Cancel", key=f"native_cancel_{name}"):
+                        state.pop("native_pending_removal", None)
+                        st.rerun()
         rake_chips = st.number_input(
             "House rake (chips)", min_value=0, step=1, value=state.get("native_saved_rake_chips", 0),
             key="native_rake_chips",
@@ -62,6 +84,7 @@ def render_game(profile_names, save_buyins):
             if any(value is None for value in chips):
                 st.error("Enter final chips for every player.")
             else:
+                state.pop("native_pending_removal", None)
                 state["native_saved_rake_chips"] = rake_chips
                 state["native_rake"] = float(round(Decimal(rake_chips) / divisor, 2))
                 state["native_results"] = [
