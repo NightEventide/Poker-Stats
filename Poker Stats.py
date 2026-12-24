@@ -397,6 +397,13 @@ if toggle:
     st.session_state["compact_sidebar"] = not compact
     st.rerun()
 
+st.markdown("""<style>
+    [class*="st-key-stats_positive"] [data-testid="stMetricValue"],
+    [class*="st-key-stats_positive"] [data-testid="stMetricValue"] * { color: #22c55e !important; }
+    [class*="st-key-stats_negative"] [data-testid="stMetricValue"],
+    [class*="st-key-stats_negative"] [data-testid="stMetricValue"] * { color: #ef4444 !important; }
+</style>""", unsafe_allow_html=True)
+
 profiles = load_profiles()
 profile_names = dict(zip(profiles["id"], profiles["name"]))
 if not profile_names:
@@ -477,7 +484,9 @@ if page == "My profile":
     profile_sessions = load_sessions(profile_id)
     rank_column, profit_column, sessions_column, last_played_column = st.columns(4)
     rank_column.metric("Leaderboard place", f"#{profile_rank}")
-    profit_column.metric("Net profit", money(profile_stats["net_cents"]))
+    profile_net = profile_stats["net_cents"]
+    net_color = "positive" if profile_net > 0 else "negative" if profile_net < 0 else "neutral"
+    profit_column.container(key=f"stats_{net_color}_profile").metric("Net profit", money(profile_net))
     sessions_column.metric("Played sessions", len(profile_sessions))
     last_played = profile_sessions["session_date"].max() if not profile_sessions.empty else "—"
     last_played_column.caption("Last played")
@@ -665,10 +674,12 @@ st.subheader("Summary", anchor=False)
 profits = sessions["profit_cents"]
 winnings = int(profits[profits > 0].sum())
 losses = int(profits[profits < 0].sum())
+net_profit = winnings + losses
 columns = st.columns(4)
-columns[0].metric("Total winnings", money(winnings))
-columns[1].metric("Total losses", money(abs(losses)))
-columns[2].metric("Net profit", money(winnings + losses))
+columns[0].container(key="stats_positive_winnings").metric("Total winnings", money(winnings))
+columns[1].container(key="stats_negative_losses").metric("Total losses", money(abs(losses)))
+net_color = "positive" if net_profit > 0 else "negative" if net_profit < 0 else "neutral"
+columns[2].container(key=f"stats_{net_color}_net").metric("Net profit", money(net_profit))
 columns[3].metric("Sessions", len(sessions))
 
 if sessions.empty:
