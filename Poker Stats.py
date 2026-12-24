@@ -288,7 +288,8 @@ def load_monthly_profiles(month_start, next_month_start):
                       COALESCE(SUM(s.profit_cents), 0) AS net_cents
                FROM profiles p LEFT JOIN sessions s
                  ON s.profile_id = p.id AND s.session_date >= ? AND s.session_date < ?
-               GROUP BY p.id, p.name ORDER BY net_cents DESC, p.name""",
+               GROUP BY p.id, p.name HAVING COUNT(s.id) > 0
+               ORDER BY net_cents DESC, p.name""",
             (month_start.isoformat(), next_month_start.isoformat()),
         )
 

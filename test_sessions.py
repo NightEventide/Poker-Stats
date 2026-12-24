@@ -3,7 +3,9 @@ import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from streamlit.testing.v1 import AppTest
 import streamlit as st
@@ -28,6 +30,30 @@ class SessionEditingTest(unittest.TestCase):
 
     def tearDown(self):
         st.cache_data.clear()
+
+    def test_monthly_leaderboard_only_includes_players_with_sessions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app_path = copy_app(directory)
+            app = AppTest.from_file(str(app_path)).run()
+            click_button(app, "Enter dashboard")
+            today = datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date()
+            previous_month = today.replace(day=1) - timedelta(days=1)
+            with closing(sqlite3.connect(app_path.with_name("poker_stats.db"))) as connection:
+                connection.executemany("INSERT INTO profiles (name) VALUES (?)", [("XB",), ("Alex",)])
+                ids = dict(connection.execute("SELECT name, id FROM profiles"))
+                connection.executemany(
+                    "INSERT INTO sessions (session_date, profit_cents, notes, profile_id) VALUES (?, ?, '', ?) ",
+                    [(previous_month.isoformat(), 5000, ids["XB"]),
+                     (today.isoformat(), 0, ids["Alex"])],
+                )
+                connection.commit()
+            st.cache_data.clear()
+            app.run()
+            click_button(app, "Leaderboard")
+            self.assertFalse(app.exception)
+            self.assertIn("XB", app.dataframe[0].value["Profile"].tolist())
+            self.assertEqual(app.dataframe[1].value["Profile"].tolist(), ["Alex"])
+            self.assertEqual(app.dataframe[1].value["Rank"].tolist(), [1])
 
     def test_native_play(self):
         with tempfile.TemporaryDirectory() as directory:
