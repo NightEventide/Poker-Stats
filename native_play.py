@@ -164,9 +164,16 @@ def render_game(profile_names, save_buyins):
     ])
     st.dataframe(style_profit_loss(result_table, "P/L (RM)"), hide_index=True, width="stretch")
     rake = state.get("native_rake", 0)
-    st.write(f"House rake: RM{rake:,.2f}")
+    total_buy_in = round(sum(row["buyIn"] for row in rows), 2)
+    total_cash_out = round(sum(row["buyIn"] + profit for row, profit in zip(rows, profits)), 2)
     difference = round(sum(profits) + rake, 2)
-    st.write(f"Difference: RM{difference:,.2f}")
+    with st.container(border=True):
+        st.markdown(f"""<div style="display:grid;grid-template-columns:1fr auto;gap:0.6rem 1rem">
+            <span>Total buy in</span><strong style="text-align:right">RM{total_buy_in:,.2f}</strong>
+            <span>Total cash out</span><strong style="text-align:right">RM{total_cash_out:,.2f}</strong>
+            <span>Difference</span><strong style="text-align:right">RM{difference:,.2f}</strong>
+        </div>""", unsafe_allow_html=True)
+    st.write(f"House rake: RM{rake:,.2f}")
     if abs(difference) >= 0.01 and not state.get("native_adjusted", False):
         st.warning("The game is not balanced.")
         if st.button("Divide proportionally"):
