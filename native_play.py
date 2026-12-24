@@ -12,7 +12,8 @@ def style_profit_loss(frame, column):
             return "color: #ef4444; font-weight: 600"
         return ""
 
-    return frame.style.map(profit_color, subset=[column])
+    amount_columns = frame.select_dtypes(include="number").columns.tolist()
+    return frame.style.format("{:,.2f}", subset=amount_columns).map(profit_color, subset=[column])
 
 
 def request_player_removal(name):
