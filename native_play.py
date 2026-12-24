@@ -71,13 +71,14 @@ def render_game(profile_names, save_buyins):
                 st.number_input("Final total chips", min_value=0, step=1,
                                 value=None, key=f"native_chips_{name}")
                 remove, confirm, cancel = st.columns(3)
-                remove.button("Remove player", key=f"native_remove_{name}",
-                              on_click=request_player_removal, args=(name,))
                 if state.get("native_pending_removal") == name:
                     with confirm.container(key=f"native_confirm_{name}"):
                         st.button("Confirm removal", key=f"native_confirm_button_{name}", type="primary",
                                   on_click=confirm_player_removal, args=(name,))
                     cancel.button("Cancel", key=f"native_cancel_{name}", on_click=cancel_player_removal)
+                else:
+                    remove.button("Remove player", key=f"native_remove_{name}",
+                                  on_click=request_player_removal, args=(name,))
         rake_chips = st.number_input(
             "House rake (chips)", min_value=0, step=1, value=state.get("native_saved_rake_chips", 0),
             key="native_rake_chips",
