@@ -107,6 +107,20 @@ def confirm_player_removal(name):
         cancel_player_removal()
 
 
+def change_buyin(name, direction):
+    state = st.session_state
+    buyins = state["native_buyins"]
+    buyins[name] = max(0, round(buyins[name] + direction * 100 / state["native_divisor"], 2))
+
+
+def add_game_player():
+    state = st.session_state
+    name = state.get("native_add_player")
+    if name:
+        state["native_buyins"][name] = round(100 / state["native_divisor"], 2)
+        state.pop("native_add_player", None)
+
+
 def render_game(profile_names, save_buyins):
     state = st.session_state
     phase = state.get("native_phase", "setup")
@@ -176,22 +190,18 @@ def render_game(profile_names, save_buyins):
         </style>""", unsafe_allow_html=True)
         available = [name for name in names if name not in buyins]
         with st.expander("Add a player"):
-            new_player = st.selectbox("Available profiles", available, index=None)
-            if st.button("Add player", disabled=new_player is None):
-                buyins[new_player] = round(100 / divisor, 2)
-                st.rerun()
+            new_player = st.selectbox("Available profiles", available, index=None, key="native_add_player")
+            st.button("Add player", disabled=new_player is None, on_click=add_game_player)
         for name in list(buyins):
             with st.container(border=True):
                 st.subheader(name, anchor=False)
                 with st.container(key=f"native_buyin_controls_{name}"):
                     minus, amount, plus = st.columns(3, vertical_alignment="center", gap="small")
-                    if minus.button("−", key=f"native_minus_{name}", width="content"):
-                        buyins[name] = max(0, round(buyins[name] - 100 / divisor, 2))
-                        st.rerun()
+                    minus.button("−", key=f"native_minus_{name}", width="content",
+                                 on_click=change_buyin, args=(name, -1))
                     amount.markdown(f"**Buy in · RM{buyins[name]:,.2f}**", width="content")
-                    if plus.button("+", key=f"native_plus_{name}", width="content"):
-                        buyins[name] = round(buyins[name] + 100 / divisor, 2)
-                        st.rerun()
+                    plus.button("+", key=f"native_plus_{name}", width="content",
+                                on_click=change_buyin, args=(name, 1))
                 st.number_input("Final total chips", min_value=0, step=1,
                                 value=None, key=f"native_chips_{name}")
                 remove, confirm, cancel = st.columns(3)

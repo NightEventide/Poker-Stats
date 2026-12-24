@@ -100,6 +100,8 @@ def initialize_postgres(url):
             slot INTEGER PRIMARY KEY CHECK (slot = 1), game_id TEXT NOT NULL,
             updated_at TEXT NOT NULL, players TEXT NOT NULL
         )""")
+        connection.execute("CREATE INDEX IF NOT EXISTS sessions_profile_date_idx ON sessions (profile_id, session_date)")
+        connection.execute("CREATE INDEX IF NOT EXISTS sessions_date_profile_idx ON sessions (session_date, profile_id)")
 
 
 def connect():
@@ -110,8 +112,9 @@ def connect():
     return connect_sqlite()
 
 
-def connect_sqlite():
-    connection = sqlite3.connect(DATABASE)
+@st.cache_resource
+def initialize_sqlite(database_path):
+    connection = sqlite3.connect(database_path)
     connection.execute("""CREATE TABLE IF NOT EXISTS profiles (
         id INTEGER PRIMARY KEY,
         name TEXT NOT NULL UNIQUE
@@ -155,8 +158,16 @@ def connect_sqlite():
                     )""",
                     (game_id, game_date, row["name"], row["profit"]),
                 )
+    connection.execute("CREATE INDEX IF NOT EXISTS sessions_profile_date_idx ON sessions (profile_id, session_date)")
+    connection.execute("CREATE INDEX IF NOT EXISTS sessions_date_profile_idx ON sessions (session_date, profile_id)")
     connection.commit()
-    return connection
+    connection.close()
+    return True
+
+
+def connect_sqlite():
+    initialize_sqlite(str(DATABASE))
+    return sqlite3.connect(DATABASE)
 
 
 def query_frame(connection, sql, params=()):
@@ -171,7 +182,7 @@ def add_session(session_date, profit, notes, profile_id):
             "INSERT INTO sessions (session_date, profit_cents, notes, profile_id) VALUES (?, ?, ?, ?)",
             (session_date.isoformat(), cents, notes.strip(), profile_id),
         )
-    st.cache_data.clear()
+    invalidate_stats()
 
 
 def save_game(game_id, results, profile_names, rake=0):
@@ -204,7 +215,9 @@ def save_game(game_id, results, profile_names, rake=0):
                 [(today, row["profit"], "Poker night", by_name[row["name"]], game_id) for row in cleaned],
             )
         connection.execute("DELETE FROM current_game WHERE game_id = ?", (game_id,))
-    st.cache_data.clear()
+    invalidate_stats()
+    load_games.clear()
+    load_buyins.clear()
     return True
 
 
@@ -232,7 +245,7 @@ def save_buyins(game_id, players, profile_names, divisor, chips=None, rake_chips
                updated_at=excluded.updated_at, players=excluded.players""",
             (game_id, malaysia_now().isoformat(timespec="seconds"), json.dumps(snapshot)),
         )
-    st.cache_data.clear()
+    load_buyins.clear()
     return True
 
 
@@ -282,7 +295,8 @@ def delete_game(game_id):
     with closing(connect()) as connection, connection:
         connection.execute("DELETE FROM sessions WHERE game_id = ?", (game_id,))
         connection.execute("DELETE FROM games WHERE id = ?", (game_id,))
-    st.cache_data.clear()
+    invalidate_stats()
+    load_games.clear()
 
 
 @st.cache_data(ttl=30, max_entries=256)
@@ -322,6 +336,12 @@ def load_monthly_profiles(month_start, next_month_start):
         )
 
 
+def invalidate_stats():
+    load_profiles.clear()
+    load_sessions.clear()
+    load_monthly_profiles.clear()
+
+
 def save_profile(name, profile_id=None):
     name = name.strip()
     if not name:
@@ -334,7 +354,7 @@ def save_profile(name, profile_id=None):
                 connection.execute("UPDATE profiles SET name = ? WHERE id = ?", (name, profile_id))
     except sqlite3.IntegrityError:
         return False
-    st.cache_data.clear()
+    invalidate_stats()
     return True
 
 
@@ -342,7 +362,7 @@ def delete_profile(profile_id):
     with closing(connect()) as connection, connection:
         connection.execute("DELETE FROM sessions WHERE profile_id = ?", (profile_id,))
         connection.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
-    st.cache_data.clear()
+    invalidate_stats()
 
 
 def update_session(session_id, session_date, profit, notes):
@@ -352,13 +372,13 @@ def update_session(session_id, session_date, profit, notes):
             "UPDATE sessions SET session_date = ?, profit_cents = ?, notes = ? WHERE id = ?",
             (session_date.isoformat(), cents, notes.strip(), session_id),
         )
-    st.cache_data.clear()
+    invalidate_stats()
 
 
 def delete_session(session_id):
     with closing(connect()) as connection, connection:
         connection.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
-    st.cache_data.clear()
+    invalidate_stats()
 
 
 def money(cents):
@@ -431,16 +451,17 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+def toggle_sidebar():
+    st.session_state["compact_sidebar"] = not st.session_state.get("compact_sidebar", False)
+
+
 if compact:
     st.sidebar.markdown("**♠**")
-    toggle = st.sidebar.button("", icon=":material/chevron_right:", help="Expand sidebar")
+    st.sidebar.button("", icon=":material/chevron_right:", help="Expand sidebar", on_click=toggle_sidebar)
 else:
     brand, controls = st.sidebar.columns([4, 1])
     brand.markdown("**♠ Straight Flush**")
-    toggle = controls.button("", icon=":material/chevron_left:", help="Collapse sidebar")
-if toggle:
-    st.session_state["compact_sidebar"] = not compact
-    st.rerun()
+    controls.button("", icon=":material/chevron_left:", help="Collapse sidebar", on_click=toggle_sidebar)
 
 st.markdown("""<style>
     [class*="st-key-stats_positive"] [data-testid="stMetricValue"],
@@ -473,6 +494,15 @@ if not compact:
         st.session_state["active_profile"] = selected_profile
     if not matching_ids:
         st.sidebar.caption("No matching profiles.")
+def navigate_to(name):
+    st.session_state["current_page"] = name
+    if name != "Play":
+        for key in ("play_test_clicked", "play_name", "play_won", "play_view_only", "game_id",
+                    "native_phase", "native_divisor", "native_buyins", "native_results", "native_adjusted",
+                    "native_adjusted_profits", "native_rake", "native_saved_rake_chips", "native_saved_chips"):
+            st.session_state.pop(key, None)
+
+
 pages = {
     "Play": ("play", "playing_cards"),
     "Sessions": ("sessions", "history"),
@@ -484,28 +514,15 @@ page = st.session_state.get("current_page", "Play")
 for name, (slug, icon) in pages.items():
     prefix = "active_nav" if name == page else "nav"
     with st.sidebar.container(key=f"{prefix}_{slug}"):
-        if st.button(
+        st.button(
             "" if compact else name,
             icon=f":material/{icon}:",
             help=name if compact else None,
             key=f"page_{slug}",
             width="stretch",
-        ):
-            st.session_state["current_page"] = name
-            if name != "Play":
-                st.session_state.pop("play_test_clicked", None)
-                st.session_state.pop("play_name", None)
-                st.session_state.pop("play_won", None)
-                st.session_state.pop("play_view_only", None)
-                st.session_state.pop("game_id", None)
-                for key in ("native_phase", "native_divisor", "native_buyins",
-                            "native_results", "native_adjusted", "native_adjusted_profits",
-                            "native_rake", "native_saved_rake_chips"):
-                    st.session_state.pop(key, None)
-                for key in ("native_phase", "native_divisor", "native_buyins",
-                            "native_results", "native_adjusted", "native_adjusted_profits"):
-                    st.session_state.pop(key, None)
-            st.rerun()
+            on_click=navigate_to,
+            args=(name,),
+        )
 
 profile_id = st.session_state.get("active_profile", min(profile_names))
 if profile_id not in profile_names:
