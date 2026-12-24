@@ -3,6 +3,20 @@ from decimal import Decimal
 import streamlit as st
 
 
+def request_player_removal(name):
+    st.session_state["native_pending_removal"] = name
+
+
+def cancel_player_removal():
+    st.session_state.pop("native_pending_removal", None)
+
+
+def confirm_player_removal(name):
+    if st.session_state.get("native_pending_removal") == name:
+        st.session_state["native_buyins"].pop(name, None)
+        cancel_player_removal()
+
+
 def render_game(profile_names, save_buyins):
     state = st.session_state
     phase = state.get("native_phase", "setup")
@@ -57,18 +71,13 @@ def render_game(profile_names, save_buyins):
                 st.number_input("Final total chips", min_value=0, step=1,
                                 value=None, key=f"native_chips_{name}")
                 remove, confirm, cancel = st.columns(3)
-                if remove.button("Remove player", key=f"native_remove_{name}"):
-                    state["native_pending_removal"] = name
-                    st.rerun()
+                remove.button("Remove player", key=f"native_remove_{name}",
+                              on_click=request_player_removal, args=(name,))
                 if state.get("native_pending_removal") == name:
                     with confirm.container(key=f"native_confirm_{name}"):
-                        if st.button("Confirm removal", key=f"native_confirm_button_{name}", type="primary"):
-                            del buyins[name]
-                            state.pop("native_pending_removal", None)
-                            st.rerun()
-                    if cancel.button("Cancel", key=f"native_cancel_{name}"):
-                        state.pop("native_pending_removal", None)
-                        st.rerun()
+                        st.button("Confirm removal", key=f"native_confirm_button_{name}", type="primary",
+                                  on_click=confirm_player_removal, args=(name,))
+                    cancel.button("Cancel", key=f"native_cancel_{name}", on_click=cancel_player_removal)
         rake_chips = st.number_input(
             "House rake (chips)", min_value=0, step=1, value=state.get("native_saved_rake_chips", 0),
             key="native_rake_chips",

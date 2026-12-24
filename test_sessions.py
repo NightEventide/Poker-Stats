@@ -91,6 +91,7 @@ class SessionEditingTest(unittest.TestCase):
             app.number_input[1].set_value(60).run()
             click_button(app, "Remove player")
             self.assertEqual(len([button for button in app.button if button.label == "Remove player"]), 2)
+            self.assertTrue(any(button.label == "Confirm removal" for button in app.button))
             click_button(app, "Cancel")
             self.assertFalse(any(button.label == "Confirm removal" for button in app.button))
             click_button(app, "Remove player")
