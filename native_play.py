@@ -41,13 +41,25 @@ def render_game(profile_names, save_buyins):
     if phase == "game":
         st.caption(f"Divided by {divisor} · RM{100 / divisor:g} = 100 chips")
         st.markdown("""<style>
-            [class*="st-key-native_buyin_controls_"] ,
-            [class*="st-key-native_buyin_controls_"] * {
-                scrollbar-width: none !important;
+            [class*="st-key-native_buyin_controls_"] {
+                overflow: clip !important;
+                touch-action: pan-y !important;
             }
-            [class*="st-key-native_buyin_controls_"]::-webkit-scrollbar,
-            [class*="st-key-native_buyin_controls_"] *::-webkit-scrollbar {
-                display: none !important;
+            [class*="st-key-native_buyin_controls_"] [data-testid="stHorizontalBlock"] {
+                display: grid !important;
+                grid-template-columns: max-content minmax(0, max-content) max-content !important;
+                justify-content: start !important;
+                align-items: center !important;
+                gap: 0.5rem !important;
+                overflow: visible !important;
+            }
+            [class*="st-key-native_buyin_controls_"] [data-testid="stColumn"] {
+                min-width: 0 !important;
+                width: auto !important;
+            }
+            [class*="st-key-native_buyin_controls_"] [data-testid="stHorizontalBlock"] > * {
+                min-width: 0 !important;
+                width: auto !important;
             }
             [class*="st-key-native_minus_"] button {
                 background-color: #c62828 !important;
@@ -80,13 +92,13 @@ def render_game(profile_names, save_buyins):
         for name in list(buyins):
             with st.container(border=True):
                 st.subheader(name, anchor=False)
-                with st.container(key=f"native_buyin_controls_{name}", horizontal=True, wrap=False,
-                                  vertical_alignment="center", gap="small"):
-                    if st.button("−", key=f"native_minus_{name}", width="content"):
+                with st.container(key=f"native_buyin_controls_{name}"):
+                    minus, amount, plus = st.columns(3, vertical_alignment="center", gap="small")
+                    if minus.button("−", key=f"native_minus_{name}", width="content"):
                         buyins[name] = max(0, round(buyins[name] - 100 / divisor, 2))
                         st.rerun()
-                    st.markdown(f"**Buy in · RM{buyins[name]:,.2f}**", width="content")
-                    if st.button("+", key=f"native_plus_{name}", width="content"):
+                    amount.markdown(f"**Buy in · RM{buyins[name]:,.2f}**", width="content")
+                    if plus.button("+", key=f"native_plus_{name}", width="content"):
                         buyins[name] = round(buyins[name] + 100 / divisor, 2)
                         st.rerun()
                 st.number_input("Final total chips", min_value=0, step=1,
