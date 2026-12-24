@@ -172,9 +172,9 @@ def render_game(profile_names, save_buyins):
         align-items:center;gap:10px 16px;line-height:1.5">
         <span>Total buy in</span><strong style="text-align:right">RM{total_buy_in:,.2f}</strong>
         <span>Total cash out</span><strong style="text-align:right">RM{total_cash_out:,.2f}</strong>
+        <span>House rake</span><strong style="text-align:right">RM{rake:,.2f}</strong>
         <span>Difference</span><strong style="text-align:right">RM{difference:,.2f}</strong>
     </div>""", unsafe_allow_html=True)
-    st.write(f"House rake: RM{rake:,.2f}")
     if abs(difference) >= 0.01 and not state.get("native_adjusted", False):
         st.warning("The game is not balanced.")
         if st.button("Divide proportionally"):
