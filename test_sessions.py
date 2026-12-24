@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
+import streamlit as st
 
 
 def click_button(app, label):
@@ -22,6 +23,12 @@ def copy_app(directory):
 
 
 class SessionEditingTest(unittest.TestCase):
+    def setUp(self):
+        st.cache_data.clear()
+
+    def tearDown(self):
+        st.cache_data.clear()
+
     def test_native_play(self):
         with tempfile.TemporaryDirectory() as directory:
             app = AppTest.from_file(str(copy_app(directory))).run()
@@ -47,6 +54,7 @@ class SessionEditingTest(unittest.TestCase):
             with closing(sqlite3.connect(app_path.with_name("poker_stats.db"))) as connection:
                 connection.execute("INSERT INTO profiles (name) VALUES ('Alex')")
                 connection.commit()
+            st.cache_data.clear()
             app.run()
             click_button(app, "My profile")
             self.assertFalse(app.exception)

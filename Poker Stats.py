@@ -6,7 +6,6 @@ from pathlib import Path
 import sqlite3
 import json
 import os
-from functools import lru_cache
 from uuid import uuid4
 
 import pandas as pd
@@ -39,7 +38,8 @@ class PostgresConnection:
     def __init__(self, url):
         import psycopg
         self.integrity_error = psycopg.IntegrityError
-        self.connection = psycopg.connect(url, sslmode="require")
+        self.pool = postgres_pool(url)
+        self.connection = self.pool.getconn()
 
     def execute(self, sql, params=()):
         sql = sql.replace("?", "%s")
@@ -64,10 +64,19 @@ class PostgresConnection:
             self.connection.commit()
 
     def close(self):
-        self.connection.close()
+        self.pool.putconn(self.connection)
 
 
-@lru_cache(maxsize=1)
+@st.cache_resource
+def postgres_pool(url):
+    from psycopg_pool import ConnectionPool
+    return ConnectionPool(
+        conninfo=url, kwargs={"sslmode": "require"},
+        min_size=0, max_size=4, timeout=15, open=True,
+    )
+
+
+@st.cache_resource
 def initialize_postgres(url):
     with closing(PostgresConnection(url)) as connection, connection:
         connection.execute("""CREATE TABLE IF NOT EXISTS profiles (
@@ -157,6 +166,7 @@ def add_session(session_date, profit, notes, profile_id):
             "INSERT INTO sessions (session_date, profit_cents, notes, profile_id) VALUES (?, ?, ?, ?)",
             (session_date.isoformat(), cents, notes.strip(), profile_id),
         )
+    st.cache_data.clear()
 
 
 def save_game(game_id, results, profile_names):
@@ -190,6 +200,7 @@ def save_game(game_id, results, profile_names):
                 [(today, row["profit"], "Poker night", by_name[row["name"]], game_id) for row in cleaned],
             )
         connection.execute("DELETE FROM current_game WHERE game_id = ?", (game_id,))
+    st.cache_data.clear()
     return True
 
 
@@ -216,9 +227,11 @@ def save_buyins(game_id, players, profile_names):
                updated_at=excluded.updated_at, players=excluded.players""",
             (game_id, malaysia_now().isoformat(timespec="seconds"), json.dumps(rows)),
         )
+    st.cache_data.clear()
     return True
 
 
+@st.cache_data(ttl=10, max_entries=1)
 def load_buyins():
     with closing(connect()) as connection:
         return connection.execute(
@@ -226,6 +239,7 @@ def load_buyins():
         ).fetchone()
 
 
+@st.cache_data(ttl=30, max_entries=1)
 def load_games():
     with closing(connect()) as connection:
         return connection.execute(
@@ -237,8 +251,10 @@ def delete_game(game_id):
     with closing(connect()) as connection, connection:
         connection.execute("DELETE FROM sessions WHERE game_id = ?", (game_id,))
         connection.execute("DELETE FROM games WHERE id = ?", (game_id,))
+    st.cache_data.clear()
 
 
+@st.cache_data(ttl=30, max_entries=256)
 def load_sessions(profile_id):
     with closing(connect()) as connection:
         return query_frame(
@@ -248,6 +264,7 @@ def load_sessions(profile_id):
         )
 
 
+@st.cache_data(ttl=30, max_entries=1)
 def load_profiles():
     with closing(connect()) as connection:
         return query_frame(
@@ -259,6 +276,7 @@ def load_profiles():
         )
 
 
+@st.cache_data(ttl=30, max_entries=24)
 def load_monthly_profiles(month_start, next_month_start):
     with closing(connect()) as connection:
         return query_frame(
@@ -284,6 +302,7 @@ def save_profile(name, profile_id=None):
                 connection.execute("UPDATE profiles SET name = ? WHERE id = ?", (name, profile_id))
     except sqlite3.IntegrityError:
         return False
+    st.cache_data.clear()
     return True
 
 
@@ -291,6 +310,7 @@ def delete_profile(profile_id):
     with closing(connect()) as connection, connection:
         connection.execute("DELETE FROM sessions WHERE profile_id = ?", (profile_id,))
         connection.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
+    st.cache_data.clear()
 
 
 def update_session(session_id, session_date, profit, notes):
@@ -300,11 +320,13 @@ def update_session(session_id, session_date, profit, notes):
             "UPDATE sessions SET session_date = ?, profit_cents = ?, notes = ? WHERE id = ?",
             (session_date.isoformat(), cents, notes.strip(), session_id),
         )
+    st.cache_data.clear()
 
 
 def delete_session(session_id):
     with closing(connect()) as connection, connection:
         connection.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+    st.cache_data.clear()
 
 
 def money(cents):
@@ -507,7 +529,8 @@ if page == "Play":
     if view_only:
         st.title("Today's Poker Night", anchor=False)
         st.caption("View only · Latest saved buy-ins")
-        st.button("Refresh buy-ins")
+        if st.button("Refresh buy-ins"):
+            load_buyins.clear()
         snapshot = load_buyins()
         if snapshot is None:
             st.info("No current buy-ins have been saved.")
@@ -556,7 +579,11 @@ if page == "Sessions":
     games = load_games()
     if not games:
         st.info("Completed poker nights will appear here.")
-    for game_id, game_date, results_json in games:
+    page_size = 10
+    page_count = max(1, (len(games) + page_size - 1) // page_size)
+    history_page = st.selectbox("History page", range(1, page_count + 1)) if page_count > 1 else 1
+    start = (history_page - 1) * page_size
+    for game_id, game_date, results_json in games[start:start + page_size]:
         with st.expander(f"Poker night · {game_date}", expanded=True):
             rows = json.loads(results_json)
             table = pd.DataFrame([
