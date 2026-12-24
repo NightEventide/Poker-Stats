@@ -1,6 +1,18 @@
 from decimal import Decimal
 
+import pandas as pd
 import streamlit as st
+
+
+def style_profit_loss(frame, column):
+    def profit_color(value):
+        if value > 0:
+            return "color: #22c55e; font-weight: 600"
+        if value < 0:
+            return "color: #ef4444; font-weight: 600"
+        return ""
+
+    return frame.style.map(profit_color, subset=[column])
 
 
 def request_player_removal(name):
@@ -144,12 +156,12 @@ def render_game(profile_names, save_buyins):
     if state.get("native_adjusted", False):
         profits = state["native_adjusted_profits"]
     st.subheader("Result", anchor=False)
-    st.dataframe(
-        [{"Player": row["name"], "Buy in (RM)": row["buyIn"],
-          "Cash out (RM)": round(row["buyIn"] + profit, 2), "P/L (RM)": profit}
-         for row, profit in zip(rows, profits)],
-        hide_index=True, width="stretch",
-    )
+    result_table = pd.DataFrame([
+        {"Player": row["name"], "Buy in (RM)": row["buyIn"],
+         "Cash out (RM)": round(row["buyIn"] + profit, 2), "P/L (RM)": profit}
+        for row, profit in zip(rows, profits)
+    ])
+    st.dataframe(style_profit_loss(result_table, "P/L (RM)"), hide_index=True, width="stretch")
     rake = state.get("native_rake", 0)
     st.write(f"House rake: RM{rake:,.2f}")
     difference = round(sum(profits) + rake, 2)

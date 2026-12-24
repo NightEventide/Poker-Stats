@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
-from native_play import render_game
+from native_play import render_game, style_profit_loss
 
 
 DATABASE = Path(__file__).with_name("poker_stats.db")
@@ -614,7 +614,7 @@ if page == "Sessions":
                 }
                 for row in rows
             ])
-            st.dataframe(table, hide_index=True, width="stretch")
+            st.dataframe(style_profit_loss(table, "Profit / loss (RM)"), hide_index=True, width="stretch")
             if session_secret.strip() == "300300":
                 confirmed = st.checkbox("Confirm game deletion", key=f"confirm_game_{game_id}")
                 if st.button("Delete game", key=f"delete_game_{game_id}", disabled=not confirmed):
