@@ -656,8 +656,13 @@ if page == "Sessions":
     history_page = st.selectbox("History page", range(1, page_count + 1)) if page_count > 1 else 1
     start = (history_page - 1) * page_size
     st.markdown("""<style>
-        .session-results-table { display:table !important; width:100%; max-width:100%; table-layout:fixed; border-collapse:collapse;
+        .session-results-table { display:table !important; width:100%; max-width:100%; table-layout:fixed;
+            border-collapse:separate; border-spacing:0; border-radius:16px; overflow:hidden;
             font-size:clamp(0.7rem, 2.8vw, 0.9rem); }
+        .session-results-table thead th:first-child { border-top-left-radius:16px; }
+        .session-results-table thead th:last-child { border-top-right-radius:16px; }
+        .session-results-table tbody tr:last-child td:first-child { border-bottom-left-radius:16px; }
+        .session-results-table tbody tr:last-child td:last-child { border-bottom-right-radius:16px; }
         .session-results-table th, .session-results-table td { padding:0.45em 0.3em;
             border:1px solid rgba(128,128,128,.3); overflow-wrap:anywhere; vertical-align:middle; }
         .session-results-table th { background:rgba(128,128,128,.15); font-weight:600; }
