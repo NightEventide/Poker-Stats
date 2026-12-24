@@ -52,6 +52,9 @@ class SessionEditingTest(unittest.TestCase):
             self.assertEqual(app.dataframe[0].value["Final P/L"].tolist(), [0])
             click_button(app, "Back to Original Result")
             self.assertTrue(any(item.value == "Result" for item in app.subheader))
+            click_button(app, "Edit game")
+            self.assertFalse(app.exception)
+            self.assertEqual(app.number_input[0].value, 110)
 
     def test_monthly_leaderboard_only_includes_players_with_sessions(self):
         with tempfile.TemporaryDirectory() as directory:

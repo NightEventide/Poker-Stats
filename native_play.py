@@ -120,6 +120,7 @@ def render_game(profile_names, save_buyins):
         selected = st.multiselect("Add players", names, key="native_players")
         if st.button("Continue", type="primary", disabled=not selected):
             state.pop("native_pending_removal", None)
+            state.pop("native_saved_chips", None)
             state["native_divisor"] = divisor
             state["native_buyins"] = {name: round(100 / divisor, 2) for name in selected}
             state["native_phase"] = "game"
@@ -218,6 +219,7 @@ def render_game(profile_names, save_buyins):
                 st.error("Enter final chips for every player.")
             else:
                 state.pop("native_pending_removal", None)
+                state["native_saved_chips"] = dict(zip(buyins, chips))
                 state["native_saved_rake_chips"] = rake_chips
                 state["native_rake"] = float(round(Decimal(rake_chips) / divisor, 2))
                 state["native_results"] = [
@@ -278,6 +280,9 @@ def render_game(profile_names, save_buyins):
     if st.button("Edit game"):
         state.pop("native_adjusted", None)
         state.pop("native_adjusted_profits", None)
+        for name, chips in state.get("native_saved_chips", {}).items():
+            if name in buyins:
+                state[f"native_chips_{name}"] = chips
         state["native_phase"] = "game"
         st.rerun()
     if st.button("End Game", type="primary"):
