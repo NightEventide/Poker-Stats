@@ -597,7 +597,7 @@ if page == "Play":
         st.session_state["play_won"] = True
         st.rerun()
     with st.container(border=True):
-        st.subheader("♠️ STRIAGHT FLUSH SDN. BHD. – HOUSE FUND ANNOUNCEMENT 🏢", anchor=False)
+        st.subheader("♠️ STRAIGHT FLUSH SDN. BHD. – HOUSE FUND ANNOUNCEMENT 🏢", anchor=False)
         st.write("Management proposes a small rake collection to fund our company benefits:")
         st.markdown("""🍿 Snacks
 
@@ -613,6 +613,16 @@ if page == "Play":
 - Eat as much as you want.
 - Drink as much as you want.
 - No need to be shy when making requests. Management will consider all reasonable demands! 😂""")
+    with st.container(border=True):
+        st.subheader("♠️ Proposed Rake Structure", anchor=False)
+        st.markdown("""| Pot size | Rake | Value |
+| :--- | ---: | ---: |
+| Below 50 chips | 0 chips | FREE |
+| 50–99 chips | 1 chip | RM0.25 |
+| 100–149 chips | 2 chips | RM0.50 |
+| 150–199 chips | 3 chips | RM0.75 |
+| 200–399 chips | 4 chips | RM1.00 |
+| 400+ chips | 5 chips | RM1.25 |""")
     st.stop()
 
 if page == "Sessions":
