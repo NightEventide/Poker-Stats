@@ -60,7 +60,7 @@ def render_game(profile_names, save_buyins):
         for name in list(buyins):
             with st.container(border=True):
                 st.subheader(name, anchor=False)
-                minus, amount, plus = st.columns([1, 4, 1])
+                minus, amount, plus = st.columns([1, 4, 1], wrap=False, vertical_alignment="center", gap="small")
                 if minus.button("−", key=f"native_minus_{name}"):
                     buyins[name] = max(0, round(buyins[name] - 100 / divisor, 2))
                     st.rerun()
