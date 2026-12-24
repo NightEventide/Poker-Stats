@@ -68,6 +68,7 @@ class SessionEditingTest(unittest.TestCase):
             click_button(app, "Save current buy-ins")
             self.assertFalse(app.exception)
             click_button(app, "Calculate")
+            self.assertTrue(any("✓ BALANCED" in item.value for item in app.markdown))
             click_button(app, "End Game")
             self.assertFalse(app.exception)
             with closing(sqlite3.connect(Path(directory) / "poker_stats.db")) as connection:
