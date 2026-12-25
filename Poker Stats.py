@@ -300,7 +300,7 @@ def load_games():
         ).fetchall()
 
 
-@st.cache_data(ttl=15, max_entries=1)
+@st.cache_data(max_entries=1)
 def load_rake_fund():
     with closing(connect()) as connection:
         collections = connection.execute(
@@ -314,7 +314,6 @@ def load_rake_fund():
     return collected, withdrawn, collections, cashouts
 
 
-@st.fragment(run_every="15s")
 def show_rake_collected():
     collected, _, _, _ = load_rake_fund()
     st.metric("Rake collected", f"RM{collected / 100:,.2f}")
@@ -674,7 +673,7 @@ if page == "My profile":
     last_played = profile_sessions["session_date"].max() if not profile_sessions.empty else "—"
     last_played_column.caption("Last played")
     last_played_column.markdown(f"**{last_played}**")
-    editor_name = st.text_input("Admin use only - Profile Editor", key="editor_name")
+    editor_name = st.text_input("Admin use only - Profile Editor", type="password", key="editor_name")
     if editor_name.strip() == "300300":
         st.subheader("Profile editor", anchor=False)
         with st.form("edit_profile_details"):
@@ -791,7 +790,7 @@ if page == "Play":
                 st.error("Could not save this game. Check the player profiles and results.")
         st.stop()
     st.title("Play", anchor=False)
-    play_name = st.text_input("Admin use only - Host Game", key="play_name", disabled=view_only)
+    play_name = st.text_input("Admin use only - Host Game", type="password", key="play_name", disabled=view_only)
     if st.button("View only", disabled=view_only):
         st.session_state["play_view_only"] = True
         st.rerun()
@@ -833,7 +832,7 @@ if page == "Play":
 
 if page == "Sessions":
     st.title("Sessions", anchor=False)
-    session_secret = st.text_input("Admin use only", key="sessions_admin_name")
+    session_secret = st.text_input("Admin use only", type="password", key="sessions_admin_name")
     if message := st.session_state.pop("flash_message", None):
         st.success(message)
     games = load_games()
@@ -880,7 +879,7 @@ if message := st.session_state.pop("flash_message", None):
 
 editor_unlocked = False
 if page == "Poker stats":
-    editor_name = st.text_input("Admin use only", key="session_editor_name")
+    editor_name = st.text_input("Admin use only", type="password", key="session_editor_name")
     editor_unlocked = editor_name.strip() == "300300"
     if editor_unlocked:
         st.subheader("Add a session", anchor=False)
