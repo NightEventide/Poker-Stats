@@ -307,10 +307,10 @@ def load_rake_fund():
             "SELECT game_date, rake_cents FROM games WHERE rake_cents > 0 ORDER BY game_date DESC, id DESC"
         ).fetchall()
         cashouts = connection.execute(
-            "SELECT created_at, amount_cents, purpose FROM rake_cashouts ORDER BY created_at DESC, id DESC"
+            "SELECT id, created_at, amount_cents, purpose FROM rake_cashouts ORDER BY created_at DESC, id DESC"
         ).fetchall()
     collected = sum(row[1] for row in collections)
-    withdrawn = sum(row[1] for row in cashouts)
+    withdrawn = sum(row[2] for row in cashouts)
     return collected, withdrawn, collections, cashouts
 
 
@@ -354,6 +354,14 @@ def record_rake_cashout(amount, purpose):
         )
     load_rake_fund.clear()
     return True, "Cash-out recorded."
+
+
+def delete_rake_cashout(cashout_id):
+    with closing(connect()) as connection, connection:
+        deleted = connection.execute("DELETE FROM rake_cashouts WHERE id = ?", (cashout_id,)).rowcount
+    if deleted:
+        load_rake_fund.clear()
+    return bool(deleted)
 
 
 def delete_game(game_id):
@@ -603,6 +611,19 @@ def render_rake_view():
                 st.session_state["rake_flash"] = message
                 st.rerun()
             st.error(message)
+        if cashouts:
+            st.subheader("Delete a cash-out", anchor=False)
+            cashout_labels = {
+                cashout_id: f"{timestamp.replace('T', ' ')} · RM{cents / 100:,.2f} · {purpose}"
+                for cashout_id, timestamp, cents, purpose in cashouts
+            }
+            selected = st.selectbox("Cash-out to delete", list(cashout_labels), format_func=cashout_labels.get)
+            confirmed = st.checkbox("Confirm cash-out deletion", key=f"confirm_cashout_{selected}")
+            if st.button("Delete cash-out", disabled=not confirmed, type="primary"):
+                if delete_rake_cashout(selected):
+                    st.session_state["rake_flash"] = "Cash-out deleted. The available fund has been restored."
+                    st.rerun()
+                st.error("This cash-out could not be found.")
     elif secret:
         st.error("Incorrect secret text.")
     st.subheader("Rake collection breakdown", anchor=False)
@@ -617,7 +638,7 @@ def render_rake_view():
     if cashouts:
         st.dataframe(pd.DataFrame([
             {"Date": timestamp.replace("T", " "), "Amount": f"RM{cents / 100:,.2f}", "Purpose": purpose}
-            for timestamp, cents, purpose in cashouts
+            for _, timestamp, cents, purpose in cashouts
         ]), hide_index=True, width="stretch")
     else:
         st.info("No cash-outs have been recorded.")

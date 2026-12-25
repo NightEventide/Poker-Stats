@@ -62,6 +62,14 @@ class SessionEditingTest(unittest.TestCase):
                 self.assertEqual(connection.execute("SELECT amount_cents, purpose FROM rake_cashouts").fetchone(), (1000, "Snacks"))
             click_button(app, "Back to Play")
             self.assertEqual(next(item.value for item in app.metric if item.label == "Available fund"), "RM15.00")
+            click_button(app, "View rake breakdown")
+            next(item for item in app.text_input if item.label == "Secret text to record a cash-out").set_value("300300").run()
+            delete_button = next(item for item in app.button if item.label == "Delete cash-out")
+            self.assertTrue(delete_button.disabled)
+            next(item for item in app.checkbox if item.label == "Confirm cash-out deletion").check().run()
+            click_button(app, "Delete cash-out")
+            self.assertFalse(app.exception)
+            self.assertEqual(next(item.value for item in app.metric if item.label == "Available house fund"), "RM25.00")
 
     def test_leaderboards_show_top_ten(self):
         with tempfile.TemporaryDirectory() as directory:
