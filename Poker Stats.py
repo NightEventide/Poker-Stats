@@ -314,9 +314,9 @@ def load_rake_fund():
     return collected, withdrawn, collections, cashouts
 
 
-def show_rake_collected():
-    collected, _, _, _ = load_rake_fund()
-    st.metric("Rake collected", f"RM{collected / 100:,.2f}")
+def show_available_fund():
+    collected, withdrawn, _, _ = load_rake_fund()
+    st.metric("Available fund", f"RM{(collected - withdrawn) / 100:,.2f}")
 
 
 def lock_rake_fund(connection):
@@ -826,7 +826,7 @@ if page == "Play":
 | 200–399 chips | 4 chips | RM1.00 |
 | 400+ chips | 5 chips | RM1.25 |""")
         with fund:
-            show_rake_collected()
+            show_available_fund()
         fund.button("View rake breakdown", on_click=set_rake_view, args=(True,))
     st.stop()
 
