@@ -26,11 +26,16 @@ def main():
             profit_cents BIGINT NOT NULL, notes TEXT NOT NULL DEFAULT '',
             profile_id BIGINT NOT NULL DEFAULT 1, game_id TEXT)""")
         target.execute("""CREATE TABLE IF NOT EXISTS games (
-            id TEXT PRIMARY KEY, game_date TEXT NOT NULL, results TEXT NOT NULL)""")
+            id TEXT PRIMARY KEY, game_date TEXT NOT NULL, results TEXT NOT NULL,
+            rake_cents BIGINT NOT NULL DEFAULT 0)""")
+        target.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS rake_cents BIGINT NOT NULL DEFAULT 0")
         target.execute("""CREATE TABLE IF NOT EXISTS current_game (
             slot INTEGER PRIMARY KEY CHECK (slot = 1), game_id TEXT NOT NULL,
             updated_at TEXT NOT NULL, players TEXT NOT NULL)""")
-        for table in ("profiles", "sessions", "games", "current_game"):
+        target.execute("""CREATE TABLE IF NOT EXISTS rake_cashouts (
+            id TEXT PRIMARY KEY, created_at TEXT NOT NULL,
+            amount_cents BIGINT NOT NULL CHECK (amount_cents > 0), purpose TEXT NOT NULL)""")
+        for table in ("profiles", "sessions", "games", "current_game", "rake_cashouts"):
             if target.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():
                 raise SystemExit("Target contains data. Migration stopped without copying.")
 
@@ -38,14 +43,15 @@ def main():
             for table, columns in (
                 ("profiles", ["id", "name"]),
                 ("sessions", ["id", "session_date", "profit_cents", "notes", "profile_id", "game_id"]),
-                ("games", ["id", "game_date", "results"]),
+                ("games", ["id", "game_date", "results", "rake_cents"]),
                 ("current_game", ["slot", "game_id", "updated_at", "players"]),
+                ("rake_cashouts", ["id", "created_at", "amount_cents", "purpose"]),
             ):
                 existing = {row[1] for row in local.execute(f"PRAGMA table_info({table})")}
                 if not existing:
                     continue
                 expressions = [
-                    col if col in existing else ("1" if col == "profile_id" else "NULL")
+                    col if col in existing else ("1" if col == "profile_id" else "0" if col == "rake_cents" else "NULL")
                     for col in columns
                 ]
                 rows = local.execute(f"SELECT {', '.join(expressions)} FROM {table}").fetchall()

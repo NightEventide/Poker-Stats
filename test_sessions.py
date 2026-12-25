@@ -37,6 +37,30 @@ class SessionEditingTest(unittest.TestCase):
         self.assertEqual(divide_profits([30, -20], 2), [18, -20])
         self.assertEqual(divide_profits([10, -15], 0), [10, -10])
 
+    def test_rake_fund_cashout_requires_secret_and_updates_balance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app_path = copy_app(directory)
+            app = AppTest.from_file(str(app_path)).run()
+            click_button(app, "Enter dashboard")
+            with closing(sqlite3.connect(app_path.with_name("poker_stats.db"))) as connection:
+                connection.execute(
+                    "INSERT INTO games (id, game_date, results, rake_cents) VALUES ('test', '2026-12-24', '[]', 2500)"
+                )
+                connection.commit()
+            st.cache_data.clear()
+            app.run()
+            self.assertEqual(next(item.value for item in app.metric if item.label == "Rake collected"), "RM25.00")
+            click_button(app, "View rake breakdown")
+            self.assertFalse(any(item.label == "Cash-out amount (RM)" for item in app.number_input))
+            next(item for item in app.text_input if item.label == "Secret text to record a cash-out").set_value("300300").run()
+            next(item for item in app.number_input if item.label == "Cash-out amount (RM)").set_value(10.0)
+            next(item for item in app.text_input if item.label == "What is it for?").set_value("Snacks")
+            click_button(app, "Record cash-out")
+            self.assertFalse(app.exception)
+            self.assertEqual(next(item.value for item in app.metric if item.label == "Available house fund"), "RM15.00")
+            with closing(sqlite3.connect(app_path.with_name("poker_stats.db"))) as connection:
+                self.assertEqual(connection.execute("SELECT amount_cents, purpose FROM rake_cashouts").fetchone(), (1000, "Snacks"))
+
     def test_leaderboards_show_top_ten(self):
         with tempfile.TemporaryDirectory() as directory:
             app_path = copy_app(directory)

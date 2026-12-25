@@ -100,6 +100,10 @@ def initialize_postgres(url):
             slot INTEGER PRIMARY KEY CHECK (slot = 1), game_id TEXT NOT NULL,
             updated_at TEXT NOT NULL, players TEXT NOT NULL
         )""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS rake_cashouts (
+            id TEXT PRIMARY KEY, created_at TEXT NOT NULL,
+            amount_cents BIGINT NOT NULL CHECK (amount_cents > 0), purpose TEXT NOT NULL
+        )""")
         connection.execute("CREATE INDEX IF NOT EXISTS sessions_profile_date_idx ON sessions (profile_id, session_date)")
         connection.execute("CREATE INDEX IF NOT EXISTS sessions_date_profile_idx ON sessions (session_date, profile_id)")
 
@@ -139,6 +143,10 @@ def initialize_sqlite(database_path):
         game_id TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         players TEXT NOT NULL
+    )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS rake_cashouts (
+        id TEXT PRIMARY KEY, created_at TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL CHECK (amount_cents > 0), purpose TEXT NOT NULL
     )""")
     columns = {row[1] for row in connection.execute("PRAGMA table_info(sessions)")}
     if "profile_id" not in columns:
@@ -218,6 +226,7 @@ def save_game(game_id, results, profile_names, rake=0):
     invalidate_stats()
     load_games.clear()
     load_buyins.clear()
+    load_rake_fund.clear()
     return True
 
 
@@ -291,12 +300,75 @@ def load_games():
         ).fetchall()
 
 
+@st.cache_data(ttl=15, max_entries=1)
+def load_rake_fund():
+    with closing(connect()) as connection:
+        collections = connection.execute(
+            "SELECT game_date, rake_cents FROM games WHERE rake_cents > 0 ORDER BY game_date DESC, id DESC"
+        ).fetchall()
+        cashouts = connection.execute(
+            "SELECT created_at, amount_cents, purpose FROM rake_cashouts ORDER BY created_at DESC, id DESC"
+        ).fetchall()
+    collected = sum(row[1] for row in collections)
+    withdrawn = sum(row[1] for row in cashouts)
+    return collected, withdrawn, collections, cashouts
+
+
+@st.fragment(run_every="15s")
+def show_rake_collected():
+    collected, _, _, _ = load_rake_fund()
+    st.metric("Rake collected", f"RM{collected / 100:,.2f}")
+
+
+def lock_rake_fund(connection):
+    if isinstance(connection, PostgresConnection):
+        connection.execute("LOCK TABLE games IN SHARE ROW EXCLUSIVE MODE")
+        connection.execute("LOCK TABLE rake_cashouts IN EXCLUSIVE MODE")
+    else:
+        connection.execute("BEGIN IMMEDIATE")
+
+
+def available_rake_cents(connection):
+    collected = connection.execute("SELECT COALESCE(SUM(rake_cents), 0) FROM games").fetchone()[0]
+    withdrawn = connection.execute("SELECT COALESCE(SUM(amount_cents), 0) FROM rake_cashouts").fetchone()[0]
+    return collected - withdrawn
+
+
+def record_rake_cashout(amount, purpose):
+    try:
+        value = Decimal(str(amount))
+        if not value.is_finite() or value <= 0 or value != value.quantize(Decimal("0.01")):
+            return False, "Enter a positive amount with no more than two decimal places."
+        cents = int(value * 100)
+    except ArithmeticError:
+        return False, "Enter a valid amount."
+    purpose = purpose.strip()
+    if not purpose or len(purpose) > 200:
+        return False, "Enter a purpose of up to 200 characters."
+    with closing(connect()) as connection, connection:
+        lock_rake_fund(connection)
+        if cents > available_rake_cents(connection):
+            return False, "The amount exceeds the available rake balance."
+        connection.execute(
+            "INSERT INTO rake_cashouts (id, created_at, amount_cents, purpose) VALUES (?, ?, ?, ?)",
+            (str(uuid4()), malaysia_now().isoformat(timespec="seconds"), cents, purpose),
+        )
+    load_rake_fund.clear()
+    return True, "Cash-out recorded."
+
+
 def delete_game(game_id):
     with closing(connect()) as connection, connection:
+        lock_rake_fund(connection)
+        row = connection.execute("SELECT rake_cents FROM games WHERE id = ?", (game_id,)).fetchone()
+        if row and row[0] > available_rake_cents(connection):
+            return False
         connection.execute("DELETE FROM sessions WHERE game_id = ?", (game_id,))
         connection.execute("DELETE FROM games WHERE id = ?", (game_id,))
     invalidate_stats()
     load_games.clear()
+    load_rake_fund.clear()
+    return True
 
 
 @st.cache_data(ttl=30, max_entries=256)
@@ -498,9 +570,58 @@ def navigate_to(name):
     st.session_state["current_page"] = name
     if name != "Play":
         for key in ("play_test_clicked", "play_name", "play_won", "play_view_only", "game_id",
+                    "rake_view", "rake_secret",
                     "native_phase", "native_divisor", "native_buyins", "native_results", "native_adjusted",
                     "native_adjusted_profits", "native_rake", "native_saved_rake_chips", "native_saved_chips"):
             st.session_state.pop(key, None)
+
+
+def set_rake_view(open_view):
+    st.session_state["rake_view"] = open_view
+    if not open_view:
+        st.session_state.pop("rake_secret", None)
+
+
+def render_rake_view():
+    st.title("Rake collection", anchor=False)
+    st.button("Back to Play", on_click=set_rake_view, args=(False,))
+    collected, withdrawn, collections, cashouts = load_rake_fund()
+    available = collected - withdrawn
+    st.metric("Available house fund", f"RM{available / 100:,.2f}")
+    st.write(f"Total rake collected · RM{collected / 100:,.2f}")
+    st.write(f"Total cash-outs · RM{withdrawn / 100:,.2f}")
+    if message := st.session_state.pop("rake_flash", None):
+        st.success(message)
+    secret = st.text_input("Secret text to record a cash-out", type="password", key="rake_secret")
+    if secret == "300300":
+        with st.form("rake_cashout_form", clear_on_submit=True):
+            amount = st.number_input("Cash-out amount (RM)", min_value=0.0, step=0.01, format="%.2f")
+            purpose = st.text_input("What is it for?", max_chars=200)
+            submitted = st.form_submit_button("Record cash-out", type="primary")
+        if submitted:
+            success, message = record_rake_cashout(amount, purpose)
+            if success:
+                st.session_state["rake_flash"] = message
+                st.rerun()
+            st.error(message)
+    elif secret:
+        st.error("Incorrect secret text.")
+    st.subheader("Rake collection breakdown", anchor=False)
+    if collections:
+        st.dataframe(pd.DataFrame([
+            {"Session date": day, "Rake collected": f"RM{cents / 100:,.2f}"}
+            for day, cents in collections
+        ]), hide_index=True, width="stretch")
+    else:
+        st.info("No rake has been collected yet.")
+    st.subheader("Cash-out breakdown", anchor=False)
+    if cashouts:
+        st.dataframe(pd.DataFrame([
+            {"Date": timestamp.replace("T", " "), "Amount": f"RM{cents / 100:,.2f}", "Purpose": purpose}
+            for timestamp, cents, purpose in cashouts
+        ]), hide_index=True, width="stretch")
+    else:
+        st.info("No cash-outs have been recorded.")
 
 
 pages = {
@@ -613,6 +734,9 @@ if page == "Leaderboard":
     st.stop()
 
 if page == "Play":
+    if st.session_state.get("rake_view", False):
+        render_rake_view()
+        st.stop()
     view_only = st.session_state.get("play_view_only", False)
     if view_only:
         st.title("Today's Poker Night", anchor=False)
@@ -693,7 +817,8 @@ if page == "Play":
 - No need to be shy when making requests. Management will consider all reasonable demands! 😂""")
     with st.container(border=True):
         st.subheader("♠️ Proposed Rake Structure", anchor=False)
-        st.markdown("""| Pot size | Rake | Value |
+        structure, fund = st.columns([3, 2])
+        structure.markdown("""| Pot size | Rake | Value |
 | :--- | ---: | ---: |
 | Below 50 chips | 0 chips | FREE |
 | 50–99 chips | 1 chip | RM0.25 |
@@ -701,6 +826,9 @@ if page == "Play":
 | 150–199 chips | 3 chips | RM0.75 |
 | 200–399 chips | 4 chips | RM1.00 |
 | 400+ chips | 5 chips | RM1.25 |""")
+        with fund:
+            show_rake_collected()
+        fund.button("View rake breakdown", on_click=set_rake_view, args=(True,))
     st.stop()
 
 if page == "Sessions":
@@ -739,9 +867,10 @@ if page == "Sessions":
             if session_secret.strip() == "300300":
                 confirmed = st.checkbox("Confirm game deletion", key=f"confirm_game_{game_id}")
                 if st.button("Delete game", key=f"delete_game_{game_id}", disabled=not confirmed):
-                    delete_game(game_id)
-                    st.session_state["flash_message"] = "Game deleted."
-                    st.rerun()
+                    if delete_game(game_id):
+                        st.session_state["flash_message"] = "Game deleted."
+                        st.rerun()
+                    st.error("This game’s rake has already been used in a cash-out.")
     st.stop()
 
 st.title("♠ Straight Flush Sdn. Bhd.", anchor=False)
