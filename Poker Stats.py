@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
-from native_play import render_game, style_profit_loss
+from native_play import render_game
 
 
 DATABASE = Path(__file__).with_name("poker_stats.db")
@@ -106,6 +106,7 @@ def initialize_postgres(url):
         )""")
         connection.execute("CREATE INDEX IF NOT EXISTS sessions_profile_date_idx ON sessions (profile_id, session_date)")
         connection.execute("CREATE INDEX IF NOT EXISTS sessions_date_profile_idx ON sessions (session_date, profile_id)")
+        connection.execute("CREATE INDEX IF NOT EXISTS games_date_id_idx ON games (game_date DESC, id DESC)")
 
 
 def connect():
@@ -168,6 +169,7 @@ def initialize_sqlite(database_path):
                 )
     connection.execute("CREATE INDEX IF NOT EXISTS sessions_profile_date_idx ON sessions (profile_id, session_date)")
     connection.execute("CREATE INDEX IF NOT EXISTS sessions_date_profile_idx ON sessions (session_date, profile_id)")
+    connection.execute("CREATE INDEX IF NOT EXISTS games_date_id_idx ON games (game_date DESC, id DESC)")
     connection.commit()
     connection.close()
     return True
@@ -198,11 +200,13 @@ def save_game(game_id, results, profile_names, rake=0):
         return False
     by_name = {name: profile_id for profile_id, name in profile_names.items()}
     cleaned = []
+    seen = set()
     try:
         for row in results:
             name = row["name"]
-            if name not in by_name or any(item["name"] == name for item in cleaned):
+            if name not in by_name or name in seen:
                 return False
+            seen.add(name)
             amounts = [Decimal(str(row[key])) for key in ("buyIn", "cashOut", "profitLoss")]
             if not all(amount.is_finite() for amount in amounts):
                 return False
@@ -224,9 +228,9 @@ def save_game(game_id, results, profile_names, rake=0):
             )
         connection.execute("DELETE FROM current_game WHERE game_id = ?", (game_id,))
     invalidate_stats()
-    load_games.clear()
+    invalidate_games()
     load_buyins.clear()
-    load_rake_fund.clear()
+    invalidate_rake_fund()
     return True
 
 
@@ -235,14 +239,16 @@ def save_buyins(game_id, players, profile_names, divisor, chips=None, rake_chips
         return False
     valid_names = set(profile_names.values())
     rows = []
+    seen = set()
     try:
         for player in players:
             name = player["name"]
             amount = Decimal(str(player["buyIn"]))
             if name not in valid_names or not amount.is_finite() or amount < 0:
                 return False
-            if any(row["name"] == name for row in rows):
+            if name in seen:
                 return False
+            seen.add(name)
             rows.append({"name": name, "cents": int(round(amount * 100))})
     except (KeyError, TypeError, ValueError, ArithmeticError):
         return False
@@ -292,15 +298,33 @@ def restore_buyin_snapshot(game_id, snapshot, divisor, profile_names):
     return True
 
 
-@st.cache_data(ttl=30, max_entries=1)
-def load_games():
+@st.cache_data(ttl=30, max_entries=32)
+def load_games(offset, limit):
     with closing(connect()) as connection:
         return connection.execute(
-            "SELECT id, game_date, results, rake_cents FROM games ORDER BY game_date DESC, id DESC"
+            """SELECT id, game_date, results, rake_cents FROM games
+               ORDER BY game_date DESC, id DESC LIMIT ? OFFSET ?""", (limit, offset)
         ).fetchall()
 
 
-@st.cache_data(max_entries=1)
+@st.cache_data(ttl=30, max_entries=1)
+def count_games():
+    with closing(connect()) as connection:
+        return connection.execute("SELECT COUNT(*) FROM games").fetchone()[0]
+
+
+def invalidate_games():
+    load_games.clear()
+    count_games.clear()
+
+
+@st.cache_data(ttl=30, max_entries=1)
+def load_rake_balance():
+    with closing(connect()) as connection:
+        return available_rake_cents(connection)
+
+
+@st.cache_data(ttl=30, max_entries=1)
 def load_rake_fund():
     with closing(connect()) as connection:
         collections = connection.execute(
@@ -314,9 +338,9 @@ def load_rake_fund():
     return collected, withdrawn, collections, cashouts
 
 
-def show_available_fund():
-    collected, withdrawn, _, _ = load_rake_fund()
-    st.metric("Available fund", f"RM{(collected - withdrawn) / 100:,.2f}")
+def invalidate_rake_fund():
+    load_rake_fund.clear()
+    load_rake_balance.clear()
 
 
 def lock_rake_fund(connection):
@@ -352,7 +376,7 @@ def record_rake_cashout(amount, purpose):
             "INSERT INTO rake_cashouts (id, created_at, amount_cents, purpose) VALUES (?, ?, ?, ?)",
             (str(uuid4()), malaysia_now().isoformat(timespec="seconds"), cents, purpose),
         )
-    load_rake_fund.clear()
+    invalidate_rake_fund()
     return True, "Cash-out recorded."
 
 
@@ -360,7 +384,7 @@ def delete_rake_cashout(cashout_id):
     with closing(connect()) as connection, connection:
         deleted = connection.execute("DELETE FROM rake_cashouts WHERE id = ?", (cashout_id,)).rowcount
     if deleted:
-        load_rake_fund.clear()
+        invalidate_rake_fund()
     return bool(deleted)
 
 
@@ -373,8 +397,8 @@ def delete_game(game_id):
         connection.execute("DELETE FROM sessions WHERE game_id = ?", (game_id,))
         connection.execute("DELETE FROM games WHERE id = ?", (game_id,))
     invalidate_stats()
-    load_games.clear()
-    load_rake_fund.clear()
+    invalidate_games()
+    invalidate_rake_fund()
     return True
 
 
@@ -576,7 +600,7 @@ if not compact:
 def navigate_to(name):
     st.session_state["current_page"] = name
     if name != "Play":
-        for key in ("play_test_clicked", "play_won", "game_id",
+        for key in ("play_won", "game_id",
                     "rake_view", "rake_secret",
                     "native_phase", "native_divisor", "native_buyins", "native_results", "native_adjusted",
                     "native_adjusted_profits", "native_rake", "native_saved_rake_chips", "native_saved_chips",
@@ -810,7 +834,7 @@ if page == "Play":
 | 200–399 chips | 4 chips | RM1.00 |
 | 400+ chips | 5 chips | RM1.25 |""")
         with fund:
-            show_available_fund()
+            st.metric("Available fund", f"RM{load_rake_balance() / 100:,.2f}")
         fund.button("View rake breakdown", on_click=set_rake_view, args=(True,))
     st.stop()
 
@@ -819,13 +843,14 @@ if page == "Sessions":
     session_secret = st.text_input("Admin use only", type="password", key="sessions_admin_name")
     if message := st.session_state.pop("flash_message", None):
         st.success(message)
-    games = load_games()
-    if not games:
+    game_count = count_games()
+    if not game_count:
         st.info("Completed poker nights will appear here.")
     page_size = 10
-    page_count = max(1, (len(games) + page_size - 1) // page_size)
+    page_count = max(1, (game_count + page_size - 1) // page_size)
     history_page = st.selectbox("History page", range(1, page_count + 1)) if page_count > 1 else 1
     start = (history_page - 1) * page_size
+    games = load_games(start, page_size) if game_count else []
     st.markdown("""<style>
         .session-results-table { display:table !important; width:100%; max-width:100%; table-layout:fixed;
             border-collapse:separate; border-spacing:0; border-radius:8px; overflow:hidden;
@@ -842,7 +867,7 @@ if page == "Sessions":
             text-align:right; width:24%; }
         .session-results-table th:first-child, .session-results-table td:first-child { text-align:left; }
     </style>""", unsafe_allow_html=True)
-    for game_id, game_date, results_json, rake_cents in games[start:start + page_size]:
+    for game_id, game_date, results_json, rake_cents in games:
         with st.expander(f"Poker night · {game_date}", expanded=True):
             st.caption(f"House rake collected · RM{rake_cents / 100:,.2f}")
             rows = json.loads(results_json)

@@ -53,6 +53,24 @@ class SessionEditingTest(unittest.TestCase):
             click_button(app, "−")
             self.assertEqual(saved_players()[0]["cents"], 5000)
 
+    def test_game_history_paginates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app_path = copy_app(directory)
+            app = AppTest.from_file(str(app_path)).run()
+            click_button(app, "Enter dashboard")
+            with closing(sqlite3.connect(app_path.with_name("poker_stats.db"))) as connection:
+                connection.executemany(
+                    "INSERT INTO games (id, game_date, results) VALUES (?, '2026-01-01', '[]')",
+                    [(f"game-{index:02}",) for index in range(12)],
+                )
+                connection.commit()
+            st.cache_data.clear()
+            click_button(app, "Sessions")
+            self.assertEqual(len(app.expander), 10)
+            next(widget for widget in app.selectbox if widget.label == "History page").set_value(2).run()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(app.expander), 2)
+
     def test_proportional_adjustment(self):
         self.assertEqual(divide_profits([2.5, 2.5], 0), [0, 0])
         self.assertEqual(divide_profits([30, -20], 2), [18, -20])
