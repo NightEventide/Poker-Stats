@@ -170,8 +170,8 @@ def render_game(profile_names, save_buyins):
             }
             [class*="st-key-native_buyin_controls_"] [data-testid="stHorizontalBlock"] {
                 display: grid !important;
-                grid-template-columns: max-content minmax(0, max-content) max-content !important;
-                justify-content: start !important;
+                grid-template-columns: 52px minmax(0, 1fr) 52px !important;
+                width: 100% !important;
                 align-items: center !important;
                 gap: 0.5rem !important;
                 overflow: visible !important;
@@ -182,7 +182,19 @@ def render_game(profile_names, save_buyins):
             }
             [class*="st-key-native_buyin_controls_"] [data-testid="stHorizontalBlock"] > * {
                 min-width: 0 !important;
-                width: auto !important;
+                width: 100% !important;
+            }
+            [class*="st-key-native_buyin_controls_"] button {
+                min-height: 48px !important;
+                width: 100% !important;
+                font-size: 1.35rem !important;
+            }
+            [class*="st-key-native_buyin_controls_"] button p {
+                font-size: 1.35rem !important;
+            }
+            [class*="st-key-native_buyin_controls_"] [data-testid="stMarkdownContainer"] {
+                text-align: center;
+                font-size: 1.15rem;
             }
             [class*="st-key-native_minus_"] button {
                 background-color: #c62828 !important;
@@ -215,10 +227,10 @@ def render_game(profile_names, save_buyins):
                 st.subheader(name, anchor=False)
                 with st.container(key=f"native_buyin_controls_{name}"):
                     minus, amount, plus = st.columns(3, vertical_alignment="center", gap="small")
-                    minus.button("−", key=f"native_minus_{name}", width="content",
+                    minus.button("−", key=f"native_minus_{name}", width="stretch",
                                  on_click=change_buyin, args=(name, -1))
-                    amount.markdown(f"**Buy in · RM{buyins[name]:,.2f}**", width="content")
-                    plus.button("+", key=f"native_plus_{name}", width="content",
+                    amount.markdown(f"**Buy in · RM{buyins[name]:,.2f}**", width="stretch")
+                    plus.button("+", key=f"native_plus_{name}", width="stretch",
                                 on_click=change_buyin, args=(name, 1))
                 st.number_input("Final total chips", min_value=0, step=1,
                                 value=None, key=f"native_chips_{name}")
