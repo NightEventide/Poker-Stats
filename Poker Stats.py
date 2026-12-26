@@ -523,7 +523,6 @@ if not st.session_state.get("dashboard_open", False):
         st.rerun()
     st.stop()
 
-compact = st.session_state.get("compact_sidebar", False)
 st.markdown(
     f"""
     <style>
@@ -532,16 +531,12 @@ st.markdown(
     }}
     [data-testid="stSidebar"] {{
         border-radius: 0 16px 16px 0;
-        {"width: 76px !important; min-width: 76px !important; max-width: 76px !important;" if compact else ""}
-    }}
-    [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
-        {"padding-left: 12px; padding-right: 12px;" if compact else ""}
     }}
     [data-testid="stSidebar"] [class*="st-key-nav_"] button,
     [data-testid="stSidebar"] [class*="st-key-active_nav_"] button {{
         border: 1px solid transparent;
         border-radius: 9px;
-        justify-content: {"center" if compact else "flex-start"};
+        justify-content: flex-start;
         min-height: 40px;
     }}
     [data-testid="stSidebar"] [class*="st-key-active_nav_"] button {{
@@ -554,17 +549,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-def toggle_sidebar():
-    st.session_state["compact_sidebar"] = not st.session_state.get("compact_sidebar", False)
-
-
-if compact:
-    st.sidebar.markdown("**♠**")
-    st.sidebar.button("", icon=":material/chevron_right:", help="Expand sidebar", on_click=toggle_sidebar)
-else:
-    brand, controls = st.sidebar.columns([4, 1])
-    brand.markdown("**♠ Straight Flush**")
-    controls.button("", icon=":material/chevron_left:", help="Collapse sidebar", on_click=toggle_sidebar)
+st.sidebar.markdown("**♠ Straight Flush**")
 
 st.markdown("""<style>
     [class*="st-key-stats_positive"] [data-testid="stMetricValue"],
@@ -578,15 +563,14 @@ profile_names = dict(zip(profiles["id"], profiles["name"]))
 if not profile_names:
     st.session_state["dashboard_open"] = False
     st.rerun()
-if not compact:
-    profile_ids = sorted(profile_names, key=lambda item: profile_names[item].casefold())
-    active_id = st.session_state.get("active_profile")
-    selected_profile = st.sidebar.selectbox(
-        "Profile", profile_ids,
-        index=profile_ids.index(active_id) if active_id in profile_names else 0,
-        format_func=lambda profile_id: profile_names[profile_id],
-    )
-    st.session_state["active_profile"] = selected_profile
+profile_ids = sorted(profile_names, key=lambda item: profile_names[item].casefold())
+active_id = st.session_state.get("active_profile")
+selected_profile = st.sidebar.selectbox(
+    "Profile", profile_ids,
+    index=profile_ids.index(active_id) if active_id in profile_names else 0,
+    format_func=lambda profile_id: profile_names[profile_id],
+)
+st.session_state["active_profile"] = selected_profile
 def navigate_to(name):
     st.session_state["current_page"] = name
     if name != "Play":
@@ -671,9 +655,8 @@ for name, (slug, icon) in pages.items():
     prefix = "active_nav" if name == page else "nav"
     with st.sidebar.container(key=f"{prefix}_{slug}"):
         st.button(
-            "" if compact else name,
+            name,
             icon=f":material/{icon}:",
-            help=name if compact else None,
             key=f"page_{slug}",
             width="stretch",
             on_click=navigate_to,
@@ -685,9 +668,8 @@ if profile_id not in profile_names:
     profile_id = min(profile_names)
 
 if st.sidebar.button(
-    "" if compact else "Exit",
+    "Exit",
     icon=":material/logout:",
-    help="Exit" if compact else None,
     width="stretch",
 ):
     st.session_state["dashboard_open"] = False
