@@ -9,6 +9,7 @@ import json
 import os
 from uuid import uuid4
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 from native_play import render_game
@@ -908,11 +909,15 @@ if sessions.empty:
 else:
     sessions["session_date"] = pd.to_datetime(sessions["session_date"])
     st.subheader("Cumulative profit", anchor=False)
-    chart = pd.DataFrame(
-        {"Net profit ($)": sessions["profit_cents"].cumsum().to_numpy() / 100},
-        index=sessions["session_date"],
+    chart_data = pd.DataFrame({
+        "Date": sessions["session_date"].to_numpy(),
+        "Net profit ($)": sessions["profit_cents"].cumsum().to_numpy() / 100,
+    })
+    chart = alt.Chart(chart_data).mark_line(color="#83c5ef").encode(
+        x=alt.X("Date:T", title=None),
+        y=alt.Y("Net profit ($):Q", title=None),
     )
-    st.line_chart(chart)
+    st.altair_chart(chart, width="stretch")
 
     st.subheader("Session history", anchor=False)
     history = sessions.iloc[::-1].drop(columns="id").copy()
