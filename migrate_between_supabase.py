@@ -65,10 +65,38 @@ def main():
             target.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS game_id TEXT")
             target.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS profile_id BIGINT NOT NULL DEFAULT 1")
             target.execute("LOCK TABLE profiles, sessions, games, current_game IN ACCESS EXCLUSIVE MODE")
-            for table in TABLES:
+            target_profiles = target.execute("SELECT id, name FROM public.profiles").fetchall()
+            if target_profiles and not (
+                len(target_profiles) == 1 and target_profiles[0][1] == "My profile"
+            ):
+                raise SystemExit("Target has existing profiles. Migration stopped; no rows copied.")
+            for table in ("sessions", "games", "current_game"):
                 if target.execute(f"SELECT 1 FROM public.{table} LIMIT 1").fetchone():
                     raise SystemExit(f"Target {table} is not empty. Migration stopped; no rows copied.")
+
+            profile_map = {}
+            for source_id, name in copied["profiles"]:
+                target.execute(
+                    "INSERT INTO public.profiles (name) VALUES (%s) ON CONFLICT (name) DO NOTHING",
+                    (name,),
+                )
+                target_id = target.execute(
+                    "SELECT id FROM public.profiles WHERE name = %s", (name,)
+                ).fetchone()[0]
+                profile_map[source_id] = target_id
+
+            remapped_sessions = []
+            for row in copied["sessions"]:
+                session_id, session_date, profit, notes, profile_id, game_id = row
+                if profile_id not in profile_map:
+                    raise RuntimeError("A source session references a missing profile; rolling back.")
+                remapped_sessions.append(
+                    (session_id, session_date, profit, notes, profile_map[profile_id], game_id)
+                )
+            copied["sessions"] = remapped_sessions
             for table, columns in TABLES.items():
+                if table == "profiles":
+                    continue
                 if copied[table]:
                     with target.cursor() as cursor:
                         cursor.executemany(
