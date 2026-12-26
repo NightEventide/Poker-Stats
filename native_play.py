@@ -121,6 +121,24 @@ def add_game_player():
         state.pop("native_add_player", None)
 
 
+def autosave_buyins(profile_names, save_buyins):
+    state = st.session_state
+    buyins = state["native_buyins"]
+    divisor = state["native_divisor"]
+    game_id = state["game_id"]
+    chips = {name: state.get(f"native_chips_{name}") for name in buyins}
+    rake = state.get("native_rake_chips", 0)
+    signature = (game_id, divisor, tuple(buyins.items()), tuple(chips.items()), rake)
+    changed = signature != state.get("native_autosave_signature")
+    if changed:
+        players = [{"name": name, "buyIn": amount} for name, amount in buyins.items()]
+        if save_buyins(game_id, players, profile_names, divisor, chips, rake):
+            state["native_autosave_signature"] = signature
+        else:
+            st.error("Buy-ins could not be saved. Autosave will retry on the next update.")
+    st.caption("Buy-ins autosave whenever they change.")
+
+
 def render_game(profile_names, save_buyins):
     state = st.session_state
     phase = state.get("native_phase", "setup")
@@ -218,12 +236,7 @@ def render_game(profile_names, save_buyins):
             key="native_rake_chips",
             help="Enter the total chips collected by the house during this game.",
         )
-        if st.button("Save current buy-ins", disabled=not buyins):
-            if save_buyins(state["game_id"], [
-                {"name": name, "buyIn": amount} for name, amount in buyins.items()
-            ], profile_names, divisor,
-                {name: state.get(f"native_chips_{name}") for name in buyins}, rake_chips):
-                st.success("Current buy-ins saved.")
+        autosave_buyins(profile_names, save_buyins)
         if st.button("Calculate", type="primary", disabled=not buyins):
             chips = [state.get(f"native_chips_{name}") for name in buyins]
             if any(value is None for value in chips):

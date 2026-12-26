@@ -31,6 +31,28 @@ class SessionEditingTest(unittest.TestCase):
     def tearDown(self):
         st.cache_data.clear()
 
+    def test_buyins_autosave_on_change(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app_path = copy_app(directory)
+            app = AppTest.from_file(str(app_path)).run()
+            click_button(app, "Enter dashboard")
+            click_button(app, "Host game")
+            app.multiselect[0].set_value(["My profile"]).run()
+            click_button(app, "Continue")
+
+            def saved_players():
+                with closing(sqlite3.connect(app_path.with_name("poker_stats.db"))) as connection:
+                    import json
+                    payload = connection.execute("SELECT players FROM current_game WHERE slot = 1").fetchone()[0]
+                    return json.loads(payload)["players"]
+
+            self.assertEqual(saved_players()[0]["cents"], 5000)
+            click_button(app, "+")
+            self.assertFalse(app.exception)
+            self.assertEqual(saved_players()[0]["cents"], 10000)
+            click_button(app, "−")
+            self.assertEqual(saved_players()[0]["cents"], 5000)
+
     def test_proportional_adjustment(self):
         self.assertEqual(divide_profits([2.5, 2.5], 0), [0, 0])
         self.assertEqual(divide_profits([30, -20], 2), [18, -20])
@@ -96,7 +118,7 @@ class SessionEditingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             app = AppTest.from_file(str(copy_app(directory))).run()
             click_button(app, "Enter dashboard")
-            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            click_button(app, "Host game")
             app.multiselect[0].set_value(["My profile"]).run()
             click_button(app, "Continue")
             app.number_input[0].set_value(110).run()
@@ -141,12 +163,11 @@ class SessionEditingTest(unittest.TestCase):
             app = AppTest.from_file(str(copy_app(directory))).run()
             click_button(app, "Enter dashboard")
             self.assertEqual(app.title[0].value, "Play")
-            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            click_button(app, "Host game")
             app.multiselect[0].set_value(["My profile"]).run()
             click_button(app, "Continue")
             app.number_input[0].set_value(90)
             next(widget for widget in app.number_input if widget.label == "House rake (chips)").set_value(10).run()
-            click_button(app, "Save current buy-ins")
             self.assertFalse(app.exception)
             click_button(app, "Calculate")
             self.assertTrue(any("✓ BALANCED" in item.value for item in app.markdown))
@@ -161,17 +182,16 @@ class SessionEditingTest(unittest.TestCase):
             app_path = copy_app(directory)
             app = AppTest.from_file(str(app_path)).run()
             click_button(app, "Enter dashboard")
-            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            click_button(app, "Host game")
             app.radio[0].set_value(4).run()
             app.multiselect[0].set_value(["My profile"]).run()
             click_button(app, "Continue")
             click_button(app, "+")
             app.number_input[0].set_value(180)
             app.number_input[1].set_value(8).run()
-            click_button(app, "Save current buy-ins")
             click_button(app, "Sessions")
             click_button(app, "Play")
-            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            click_button(app, "Host game")
             self.assertFalse(app.exception)
             self.assertEqual(app.session_state["native_buyins"], {"My profile": 50.0})
             self.assertEqual(app.session_state["native_divisor"], 4)
@@ -180,7 +200,7 @@ class SessionEditingTest(unittest.TestCase):
 
             reloaded = AppTest.from_file(str(app_path)).run()
             click_button(reloaded, "Enter dashboard")
-            next(widget for widget in reloaded.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            click_button(reloaded, "Host game")
             self.assertFalse(reloaded.exception)
             self.assertEqual(reloaded.session_state["native_buyins"], {"My profile": 50.0})
             self.assertEqual(reloaded.number_input[0].value, 180)
@@ -195,7 +215,7 @@ class SessionEditingTest(unittest.TestCase):
                 connection.commit()
             st.cache_data.clear()
             app.run()
-            next(widget for widget in app.text_input if widget.label == "Admin use only - Host Game").set_value("300300").run()
+            click_button(app, "Host game")
             app.multiselect[0].set_value(["My profile", "Alex"]).run()
             click_button(app, "Continue")
             app.number_input[0].set_value(40)

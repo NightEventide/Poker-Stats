@@ -231,7 +231,7 @@ def save_game(game_id, results, profile_names, rake=0):
 
 
 def save_buyins(game_id, players, profile_names, divisor, chips=None, rake_chips=0):
-    if not isinstance(players, list) or not players:
+    if not isinstance(players, list):
         return False
     valid_names = set(profile_names.values())
     rows = []
@@ -576,10 +576,11 @@ if not compact:
 def navigate_to(name):
     st.session_state["current_page"] = name
     if name != "Play":
-        for key in ("play_test_clicked", "play_name", "play_won", "play_view_only", "game_id",
+        for key in ("play_test_clicked", "play_won", "game_id",
                     "rake_view", "rake_secret",
                     "native_phase", "native_divisor", "native_buyins", "native_results", "native_adjusted",
-                    "native_adjusted_profits", "native_rake", "native_saved_rake_chips", "native_saved_chips"):
+                    "native_adjusted_profits", "native_rake", "native_saved_rake_chips", "native_saved_chips",
+                    "native_autosave_signature"):
             st.session_state.pop(key, None)
 
 
@@ -757,24 +758,6 @@ if page == "Play":
     if st.session_state.get("rake_view", False):
         render_rake_view()
         st.stop()
-    view_only = st.session_state.get("play_view_only", False)
-    if view_only:
-        st.title("Today's Poker Night", anchor=False)
-        st.caption("View only · Latest saved buy-ins")
-        if st.button("Refresh buy-ins"):
-            load_buyins.clear()
-        snapshot = load_buyins()
-        if snapshot is None:
-            st.info("No current buy-ins have been saved.")
-        else:
-            updated_at, players_json, _ = snapshot
-            st.caption(f"Last saved {updated_at.replace('T', ' ')}")
-            rows = decode_buyin_snapshot(players_json)["players"]
-            st.dataframe(
-                pd.DataFrame([{"Player": row["name"], "Buy in (RM)": row["cents"] / 100} for row in rows]),
-                hide_index=True, width="stretch",
-            )
-        st.stop()
     if st.session_state.get("play_won", False):
         if "game_id" not in st.session_state:
             saved = load_buyins()
@@ -800,10 +783,11 @@ if page == "Play":
                          st.session_state.get("native_rake", 0)):
                 st.session_state["current_page"] = "Sessions"
                 st.session_state["play_won"] = False
-                for key in ("play_view_only", "play_name", "game_id", "last_buyins",
+                for key in ("game_id", "last_buyins",
                             "native_phase", "native_divisor", "native_buyins",
                             "native_results", "native_adjusted", "native_adjusted_profits",
-                            "native_rake", "native_saved_rake_chips"):
+                            "native_rake", "native_saved_rake_chips",
+                            "native_autosave_signature"):
                     st.session_state.pop(key, None)
                 st.session_state["flash_message"] = "Game saved."
                 st.rerun()
@@ -811,11 +795,7 @@ if page == "Play":
                 st.error("Could not save this game. Check the player profiles and results.")
         st.stop()
     st.title("Play", anchor=False)
-    play_name = st.text_input("Admin use only - Host Game", type="password", key="play_name", disabled=view_only)
-    if st.button("View only", disabled=view_only):
-        st.session_state["play_view_only"] = True
-        st.rerun()
-    if play_name.strip() == "300300":
+    if st.button("Host game", type="primary"):
         st.session_state["play_won"] = True
         st.rerun()
     with st.container(border=True):
