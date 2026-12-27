@@ -799,13 +799,13 @@ if page == "Play":
         st.subheader("♠️ Proposed Rake Structure", anchor=False)
         structure, fund = st.columns([3, 2])
         structure.markdown("""| Pot size | Rake | Value |
-| :--- | ---: | ---: |
-| Below 50 chips | 0 chips | FREE |
-| 50–99 chips | 1 chip | RM0.25 |
-| 100–149 chips | 2 chips | RM0.50 |
-| 150–199 chips | 3 chips | RM0.75 |
-| 200–399 chips | 4 chips | RM1.00 |
-| 400+ chips | 5 chips | RM1.25 |""")
+| -------- | ------- | ------ |
+| < 50     | 0       | FREE   |
+| ≥ 50     | 1 chip  | RM0.25 |
+| ≥ 100    | 2 chips | RM0.50 |
+| ≥ 150    | 3 chips | RM0.75 |
+| ≥ 200    | 4 chips | RM1.00 |
+| ≥ 400    | 5 chips | RM1.25 |""")
         with fund:
             st.metric("Available fund", f"RM{load_rake_balance() / 100:,.2f}")
         fund.button("View rake breakdown", on_click=set_rake_view, args=(True,))
